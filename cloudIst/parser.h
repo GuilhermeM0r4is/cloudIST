@@ -14,7 +14,7 @@ typedef enum {
   CMD_HELP,
   CMD_EMPTY,
   CMD_INVALID,
-  EOC           // End of commands
+  EOC // End of commands
 } Command;
 
 /**

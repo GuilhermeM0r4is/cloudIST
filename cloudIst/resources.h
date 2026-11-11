@@ -2,12 +2,7 @@
 #define RESOURCES__H
 
 #include <stddef.h>
-
-typedef struct {
-    size_t ram;  // RAM in GB
-    size_t disk; // Disk Space in GB
-    double cpu;  // Number of cores/Vcpu
-} Resources;
+#include "../common/common.h"
 
 /**
  * This function verifies if a double precision CPU value is sufficiently

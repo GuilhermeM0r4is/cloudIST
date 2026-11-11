@@ -6,25 +6,25 @@
 
 
 int resources_cpu_is_integer(double cpu){
-  return fabs(cpu - round(cpu)) < CPU_EPSILON;
+    return fabs(cpu - round(cpu)) < CPU_EPSILON;
 }
 
 int resources_can_fit(Resources available, Resources required) {
-  return available.ram >= required.ram &&
-         available.disk >= required.disk &&
-         available.cpu >= required.cpu;
+    return available.ram >= required.ram &&
+            available.disk >= required.disk &&
+            available.cpu >= required.cpu;
 }
 
 void resources_add(Resources *dst, Resources src) {
-  dst->ram += src.ram;
-  dst->disk += src.disk;
-  dst->cpu += src.cpu;
+    dst->ram += src.ram;
+    dst->disk += src.disk;
+    dst->cpu += src.cpu;
 }
 
 void resources_sub(Resources *dst, Resources src) {
-  dst->ram -= src.ram;
-  dst->disk -= src.disk;
-  dst->cpu -= src.cpu;
+    dst->ram -= src.ram;
+    dst->disk -= src.disk;
+    dst->cpu -= src.cpu;
 }
 
 int resources_equal(Resources a, Resources b) {
