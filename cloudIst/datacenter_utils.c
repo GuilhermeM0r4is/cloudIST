@@ -9,13 +9,10 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <errno.h>
-#include <stdbool.h>
-#include <pthread.h>
-#include <math.h>
 
 VMType *VMType_exists(DataCenter *dc, const char* type_id){
-	for (size_t i = 0; i < dc->num_vm_types; i++) {
-		if (strncmp(type_id, dc->vm_types[i].id, MAX_STRING_SIZE) == 0) {
+	for(size_t i = 0; i < dc->num_vm_types; i++){
+		if(strncmp(type_id, dc->vm_types[i].id, MAX_STRING_SIZE) == 0){
 			return &dc->vm_types[i];
 		}
 	}
@@ -25,34 +22,38 @@ VMType *VMType_exists(DataCenter *dc, const char* type_id){
 
 /**
  * Checks if a reservation with the given id already exists in the Data Center.
- *
+ * 
  * @param dc Pointer to Data Center.
  * @param reservation_id Id of the reservation being checked.
- *
+ * 
  * @return 1 if the reservation exists.
  * @return 0 if the reservation does not exist.
- */
+ */	
 static int reservation_exists(DataCenter *dc, const char* reservation_id){
-	for (size_t i = 0; i < dc->num_reservations; i++) {
-		if (strncmp(reservation_id, dc->reservations[i].id, MAX_STRING_SIZE) == 0) {
+	for(size_t i = 0; i < dc->num_reservations; i++){
+		if(strncmp(reservation_id, dc->reservations[i].id, MAX_STRING_SIZE) == 0){
 			return 1;
 		}
 	}
 	return 0;
 }
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
+#include <pthread.h>
+#include <math.h>
+
 int reservation_validate(DataCenter *dc, Reservation *reservation) {
 	pthread_mutex_lock(&dc->lock);
 
 	Resources total_resourcers[dc->num_servers];
 	size_t count_hosted_vms[dc->num_servers];
-
-	// fills the arrays with a specific memory value of "0" for sizeof()
 	memset(total_resourcers, 0, sizeof(total_resourcers));
 	memset(count_hosted_vms, 0, sizeof(count_hosted_vms));
 
-	// fills the arrays with each server resources
-	for (size_t i = 0; i < dc->num_servers; i++) {
+	for(size_t i = 0; i < dc->num_servers; i++) {
 		Server *server = &dc->servers[i];
 		total_resourcers[i] = server->total;
 		count_hosted_vms[i] = 0;
@@ -62,10 +63,10 @@ int reservation_validate(DataCenter *dc, Reservation *reservation) {
 	for (size_t i = 0; i < reservation->items_count; i++) {
 		size_t amount = reservation->items[i].amount;
 
-        if (amount == 0 || amount > MAX_RESERVATION_VMS - total_vms) {
+    if (amount == 0 || amount > MAX_RESERVATION_VMS - total_vms) {
 			fprintf(stderr, "Reservation exceeds VM limit or has zero VMs.\n");
 			return 1;
-        }
+    }
 
 		total_vms += amount;
 
@@ -113,14 +114,9 @@ int reservation_validate(DataCenter *dc, Reservation *reservation) {
 	return 0;
 }
 
-/*
- * Must hold reservation_lock and all corresponding server locks before calling,
- * applies a reservation in process.
+/* 
+ * Must hold reservation_lock and all corresponding server locks before calling 
  *
- * @param dc Pointer to the Datacenter with all servers;
- * @param reservation Pointer to a specific reservation to apply.
- *
- * @return 0 if succeded, 1 otherwise.
 */
 static int reservation_apply(DataCenter *dc, Reservation *reservation){
 	VM ** new_vms;
@@ -129,13 +125,11 @@ static int reservation_apply(DataCenter *dc, Reservation *reservation){
 		vm_count += reservation->items[i].amount;
 	}
 
-	// exaclty the same as malloc but initializes as 0 the values
-	new_vms = calloc(vm_count, sizeof(VM*));
+	new_vms = calloc(vm_count, sizeof(VM *));
 
 	for (size_t i = 0; i < vm_count; i++) {
 		new_vms[i] = calloc(1, sizeof(VM));
-
-		if (new_vms[i] == NULL) {
+		if (new_vms[i] == NULL) { 
 			fprintf(stderr, "Failed to allocate VM.\n");
 			return 1;
 		}
@@ -172,13 +166,13 @@ static int reservation_apply(DataCenter *dc, Reservation *reservation){
 	reservation->state = RES_STATE_PENDING;
 
 	free(new_vms);
+
 	return 0;
 }
 
 int reservation_try_apply(DataCenter *dc, Reservation *reservation) {
 	Resources available_resourcers[dc->num_servers];
 	size_t saved_num_hosted_vms[dc->num_servers];
-	
 	memset(available_resourcers, 0, sizeof(available_resourcers));
 	memset(saved_num_hosted_vms, 0, sizeof(saved_num_hosted_vms));
 
@@ -224,9 +218,9 @@ int reservation_try_apply(DataCenter *dc, Reservation *reservation) {
 	}
 
 	reservation_apply(dc, reservation);
-
+	  
   	dc->reservations[dc->num_reservations++] = *reservation;
-
+	
 	pthread_mutex_unlock(&dc->lock);
 
 	return 0;

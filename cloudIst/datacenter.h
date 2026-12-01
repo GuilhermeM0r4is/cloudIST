@@ -23,12 +23,11 @@ typedef struct DataCenter {
     Reservation reservations[MAX_RESERVATIONS];
     size_t num_reservations;
 
-    int running;
+    int running;                 
     pthread_t waiter_tid;
 
     size_t local_cores;
 } DataCenter;
-
 /**
  * Thread-safe printf: prints to stdout while holding the print lock
  * and flushes stdout before returning.
@@ -44,7 +43,7 @@ void datacenter_printf(const char *format, ...)
  * Initializes a Data Center.
  *
  * @param dc DataCenter being initialized.
- *
+ * 
  * @return 0 on success.
  * @return 1 on error.
  */
@@ -70,15 +69,14 @@ void datacenter_destroy(DataCenter *dc);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_run(DataCenter *dc, size_t num_servers, Resources *resources,
-                    char * input_dir, size_t num_workers, size_t local_cores);
+int datacenter_run(DataCenter *dc, size_t num_servers, Resources *resources, char * input_dir, size_t num_workers, size_t local_cores);
 
 /**
  * Defines a VM for the Data Center
  *
  * @param dc Pointer to a Data Center.
  * @param type Pointer to VM type.
- *
+ * 
  * @return 0 on success.
  * @return 1 on error.
  */
@@ -89,7 +87,7 @@ int datacenter_define_VM(DataCenter *dc, struct VMType *type);
  *
  * @param dc Pointer to a Data Center.
  * @param reservation Pointer to a Reservation.
- *
+ * 
  * @return 0 on success.
  * @return 1 on error.
  */
@@ -99,7 +97,7 @@ int datacenter_reserve(DataCenter *dc, Reservation *reservation);
  * Lists the current state of the Data Center.
  *
  * @param dc Pointer to a Data Center.
- *
+ * 
  * @return 0 on success.
  * @return 1 on error.
  */
@@ -110,7 +108,7 @@ int datacenter_list(DataCenter *dc);
  *
  * @param dc Pointer to a Data Center.
  * @param reservation_id ID of the reservation to execute.
- *
+ * 
  * @return 0 on success.
  * @return 1 on error.
  */
@@ -118,7 +116,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id);
 
 /**
  * Executes a delay command.
- *
+ * 
  * @param delay_ms Delay in ms.
  */
 void datacenter_wait(unsigned int delay_ms);
