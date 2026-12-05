@@ -15,15 +15,15 @@ TARGETS = client
 
 all: $(TARGETS)
 
-client: client.c common.h  constants.h filesystem.o parser.o api.o 
-	$(CC) $(CFLAGS) -o client client.c filesystem.o parser.o api.o
+client: client.c common.h  constants.h filesystem.o parser.o api.o ipc_utils.o
+	$(CC) $(CFLAGS) -o client client.c filesystem.o parser.o api.o ipc_utils.o
 
 %.o: %.c %.h
 	$(CC) $(CFLAGS) -c ${@:.o=.c}
 
 
 clean:
-	rm -f *.o $(TARGETS) 
+	rm -f *.o $(TARGETS)
 
 format:
 	@which clang-format >/dev/null 2>&1 || echo "Please install clang-format to run this command"

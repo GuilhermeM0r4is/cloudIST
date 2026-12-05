@@ -7,7 +7,6 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <string.h>
-#include <signal.h>
 #include <errno.h>
 
 void run_commands(int);

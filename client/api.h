@@ -24,7 +24,8 @@ typedef enum {
 /// @param server_pipe_path Path to the name pipe where the server is listening.
 /// @param client_id unique number to identify the client in the server.
 /// @return 0 if the connection was established successfully, 1 otherwise.
-int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char const* server_pipe_path, unsigned int client_id);
+int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
+                    char const* server_pipe_path, unsigned int client_id);
 
 /// Disconnects from an CloudIst server.
 /// @return 0 in case of success, 1 otherwise.
@@ -46,7 +47,7 @@ int cloudIst_reserve(Reservation reservation);
 /// @return 0 if the reservation was started succefully, 1 otherwise.
 int cloudIst_run(char* reservation_id);
 
-/// lists all the vms of the client that are associated to reservations 
+/// lists all the vms of the client that are associated to reservations
 /// @return 0 if the reservation was started succefully, 1 otherwise.
 int cloudIst_list_vms();
 

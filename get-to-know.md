@@ -47,3 +47,6 @@ ssize_t read(int fd, void *buf, size_t count);
   porque aquela sessão acabou e esses pipes privados não voltam a ser usados;
 - No servidor: Nunca faz unlink() ao FIFO de registo enquanto estiver a correr (senão novos clientes não o encontram);
   só faz unlink() ao FIFO de registo quando o próprio servidor encerrar.
+
+# Falhas com FIFOS
+Quando criarmos FIFOS com o mkfifo(), devemos verificar se == -1, se sim, damos perror("mkfifo");

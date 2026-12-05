@@ -28,6 +28,7 @@ typedef struct DataCenter {
 
     size_t local_cores;
 } DataCenter;
+
 /**
  * Thread-safe printf: prints to stdout while holding the print lock
  * and flushes stdout before returning.
