@@ -11,8 +11,11 @@ endif
 
 all: cloudIST
 
-cloudIST: main.c ../common/constants.h  ../common/common.h parser.o datacenter.o datacenter_utils.o resources.o ../common/filesystem.o
-	$(CC) $(CFLAGS) $(SLEEP) -o cloudIST main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o -lm
+cloudIST: main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o
+	$(CC) $(CFLAGS) -o cloudIST main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o -lm
+
+filesystem.o: ../common/filesystem.c ../common/filesystem.h
+	$(CC) $(CFLAGS) -c ../common/filesystem.c -o filesystem.o
 
 %.o: %.c %.h
 	$(CC) $(CFLAGS) -c ${@:.o=.c}

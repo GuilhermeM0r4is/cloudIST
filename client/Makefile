@@ -18,6 +18,9 @@ all: $(TARGETS)
 client: client.c common.h  constants.h filesystem.o parser.o api.o ipc_utils.o
 	$(CC) $(CFLAGS) -o client client.c filesystem.o parser.o api.o ipc_utils.o
 
+ipc_utils.o: ../common/ipc_utils.c ../common/ipc_utils.h
+	$(CC) $(CFLAGS) -c ../common/ipc_utils.c -o ipc_utils.o
+
 %.o: %.c %.h
 	$(CC) $(CFLAGS) -c ${@:.o=.c}
 

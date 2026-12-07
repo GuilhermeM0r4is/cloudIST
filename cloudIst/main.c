@@ -1,11 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <string.h>
 
 #include "parser.h"
 #include "datacenter.h"
+#include "server.h"
 #include "../common/constants.h"
-#include "../common/filesystem.h"
 
 int main(int argc, char **argv) {
     if (argc != 8) {
@@ -52,8 +53,8 @@ int main(int argc, char **argv) {
 
     int result = 1;
 
-    // datacenter_run was substituted by datacenter_setup, which configures the Data Center with the specified
-    // number of servers and resources. It returns 0 on success and non-zero on failure.
+    /* datacenter_run was substituted by datacenter_setup, which configures the Data Center with the specified
+       number of servers and resources. It returns 0 on success and non-zero on failure. */
     if (datacenter_setup(&dc, servers, &resources, num_cores) != 0) {
         fprintf(stderr, "Failed to configure Data Center.\n");
         goto cleanup;

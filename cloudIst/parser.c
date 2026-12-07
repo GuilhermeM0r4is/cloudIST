@@ -1,7 +1,6 @@
 #include "parser.h"
 
 #include <ctype.h>
-#include <math.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdint.h>
@@ -15,12 +14,9 @@
 
 /**
  * Skip spaces until finding a non-space character.
- *
  * @param fd File descriptor to read from.
  * @param first Pointer where the firsy non-space character is stored.
- *
- * @return 0 on success.
- * @return -1 on failure.
+ * @return 0 on success, -1 on failure.
  */
 static int skip_spaces(int fd, char *first){
   ssize_t bytes_read = 0;
@@ -41,17 +37,14 @@ static int skip_spaces(int fd, char *first){
 }
 
 /**
- * Reads a string from a file descriptor.
- *
- * Stops when a space or newline is found.
+ * Reads a string from a file descriptor. Stops when a space or newline is found.
  *
  * @param fd File descriptor to read from.
  * @param buffer Buffer to read into.´
  * @param max Max bytes to read.
  * @param delimiter Pointer where the terminating character is stored.
  *
- * @return 0 on success.
- * @return -1 on error or EOF.
+ * @return 0 on success, -1 on error or EOF.
  */
 static int read_string(int fd, char *buffer, size_t max, char *delimiter){
   char ch;
