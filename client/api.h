@@ -31,11 +31,9 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
 /// @return 0 in case of success, 1 otherwise.
 int cloudIst_disconnect(void);
 
-
 /// @param VMType vm_type
 /// @return 0 if the type was created successfully, 1 otherwise.
 int cloudIst_define(VMType vm_type);
-
 
 /// Creates a new reservation for repective items
 /// @param Reservation reservation

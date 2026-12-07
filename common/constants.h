@@ -11,8 +11,3 @@
 #define MAX_RESERVATION_VMS    128
 
 #define CLOUDIST_ROOT "/tmp/CloudIST"
-
-/* Our intention with this is to allow the connection writes and reads to work with just one
-   syscall write() to save memory and optimize the program */
-#define CONNECT_REQ_SIZE  (sizeof(char) + (2 * MAX_PIPE_PATH_LENGTH) + sizeof(unsigned int))
-#define CONNECT_RESP_SIZE (sizeof(char) + (3 * sizeof(size_t)) + sizeof(double))

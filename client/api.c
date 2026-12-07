@@ -12,8 +12,9 @@
 #include "api.h"
 #include "parser.h"
 #include "filesystem.h"
-#include "../common/ipc_utils.h"
+#include "constants.h"
 #include "../common/constants.h"
+#include "../common/ipc_utils.h"
 
 /* static global variables that store the values of request and response paths which are
    private only visible for this file and allow to work with the void argument functions */
@@ -62,6 +63,8 @@ void print_vm(char * vm_id, char * vm_type_id, size_t server_id, char vm_state) 
  * @return 0 if all cleanup steps succeeded, 1 if any failed.
  */
 static int cleanup_session_pipes(void) {
+
+    // bitwise comparator to assure if anything fails we return 1
     int err = 0;
     err |= close_fd(&req_fd);
     err |= close_fd(&resp_fd);
@@ -77,6 +80,8 @@ static int cleanup_session_pipes(void) {
  * @return 0 on success, 1 on error.
  */
 static int send_connect_request(char const *server_pipe_path, unsigned int client_id) {
+
+    // assures that the FIFO opening went right and the file descriptor has the given value
     int server_fd = open(server_pipe_path, O_WRONLY);
     if (server_fd == -1) {
         return 1;
@@ -87,12 +92,13 @@ static int send_connect_request(char const *server_pipe_path, unsigned int clien
     size_t offset = 0;
     char op = (char)CONNECT;
 
-    // gathers all fields into the req_buffer, advancing the offset
+    // gathers all fields into the req_buffer, advancing the offset as we fill it
     pack_field(req_buf, &offset, &op, sizeof(char), sizeof(char));
     pack_field(req_buf, &offset, req_fifo_path, strlen(req_fifo_path), MAX_PIPE_PATH_LENGTH);
     pack_field(req_buf, &offset, resp_fifo_path, strlen(resp_fifo_path), MAX_PIPE_PATH_LENGTH);
     pack_field(req_buf, &offset, &client_id, sizeof(unsigned int), sizeof(unsigned int));
 
+    // takes the buffer with all the information and tries to write all with less syscalls as possible
     int status = (write_all(server_fd, req_buf, sizeof(req_buf)) == 1) ? 0 : 1;
     close(server_fd);
     return status;
@@ -104,7 +110,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
     if (!req_pipe_path || !resp_pipe_path || !server_pipe_path) {
         return 1;
     }
-
+    // takes the path into the static global variable
     snprintf(req_fifo_path, MAX_PIPE_PATH_LENGTH, "%s", req_pipe_path);
     snprintf(resp_fifo_path, MAX_PIPE_PATH_LENGTH, "%s", resp_pipe_path);
 
@@ -124,7 +130,6 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
     }
 
     req_fd = open(req_fifo_path, O_WRONLY);
-
     // response file descriptor will be open() read value or -1 if it fails
     resp_fd = (req_fd != -1) ? open(resp_fifo_path, O_RDONLY) : -1;
     if (req_fd == -1 || resp_fd == -1) {
@@ -132,6 +137,8 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
         return 1;
     }
 
+    /* reads all info from the server request previously sent to have the values of
+       the different components afterwards */
     char resp_buf[CONNECT_RESP_SIZE];
     if (read_all(resp_fd, resp_buf, sizeof(resp_buf)) != 1 || resp_buf[0] != 0) {
         cleanup_session_pipes();
@@ -140,6 +147,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
 
     size_t num_servers, ram, disk;
     double cpus;
+    // Copies from the buffer into the variable
     memcpy(&num_servers, resp_buf + 1, sizeof(size_t));
     memcpy(&ram,         resp_buf + 1 + sizeof(size_t), sizeof(size_t));
     memcpy(&disk,        resp_buf + 1 + 2 * sizeof(size_t), sizeof(size_t));
@@ -150,42 +158,176 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
     return 0;
 }
 
+int cloudIst_disconnect(void) {
+    if (req_fd == -1) {
+        return 1;
+    }
+    char op = (char)DISCONNECT;
 
-int cloudIst_disconnect(void){
-    //TODO close pipes
-    printf("Implement me pls\n");
+    // gets the result of the write the disconnect into the fd
+    if (write_all(req_fd, &op, sizeof(char)) == 1) {
+        return 1;
+    }
+    if (cleanup_session_pipes() == 1) {
+        return 1;
+    }
     return 0;
+}
+
+/**
+ * Sends a serialized request buffer to the server and reads a 1-byte status reply.
+ * @param req_buf Pointer to the serialized request buffer.
+ * @param req_len Total byte length of the request buffer.
+ * @return 0 if the server replied with success (0), 1 on IPC or server error.
+ */
+static int send_request_get_status(const void *req_buf, size_t req_len) {
+    if (req_fd == -1 || resp_fd == -1) {
+        return 1;
+    }
+    if (write_all(req_fd, req_buf, req_len) != 1) {
+        return 1;
+    }
+
+    // creates a one byte value that allows read to work
+    char result = 1;
+    if (read_all(resp_fd, &result, sizeof(char)) != 1) {
+        return 1;
+    }
+    // if read_all() fully worked, then result is now none
+    return (result == 0) ? 0 : 1;
 }
 
 int cloudIst_define(VMType vm_type) {
-    (void) vm_type;
-    //TODO: send define command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
-    return 0;
+
+    char op = (char)DEFINE;
+    char req_buf[DEFINE_REQ_SIZE] = {0};
+    size_t offset = 0;
+
+    // pack_field(): copies a field into a serialized buffer and advances the byte offset.
+    pack_field(req_buf, &offset, &op, sizeof(char), sizeof(char));  //opcode
+    pack_field(req_buf, &offset, vm_type.id, strlen(vm_type.id), MAX_STRING_SIZE);
+    pack_field(req_buf, &offset, vm_type.input_folder, strlen(vm_type.input_folder), MAX_PATH_SIZE);
+    pack_field(req_buf, &offset, vm_type.exec_path, strlen(vm_type.exec_path), MAX_PATH_SIZE);
+    pack_field(req_buf, &offset, &vm_type.required.ram, sizeof(size_t), sizeof(size_t));
+    pack_field(req_buf, &offset, &vm_type.required.disk, sizeof(size_t), sizeof(size_t));
+    pack_field(req_buf, &offset, &vm_type.required.cpu, sizeof(double), sizeof(double));
+
+    return send_request_get_status(req_buf, sizeof(req_buf));
 }
 
 int cloudIst_reserve(Reservation reservation) {
-    (void) reservation;
-    //TODO: send reserve command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
-    return 0;
+    if (reservation.items_count == 0 || reservation.items_count > MAX_RESERVATIONS_ITEMS) {
+        return 1;
+    }
+
+    // value to allow allocation, and to be sent to request function
+    size_t total_len = RESERVE_HDR_SIZE + (reservation.items_count * RESERVE_ITEM_SIZE);
+    char *req_buf = calloc(1, total_len);
+    if (!req_buf) {     // assures the allocation worked
+        return 1;
+    }
+
+    char op = (char)RESERVE;
+    size_t offset = 0;
+
+    pack_field(req_buf, &offset, &op, sizeof(char), sizeof(char));
+    pack_field(req_buf, &offset, reservation.id, strlen(reservation.id), MAX_STRING_SIZE);
+    pack_field(req_buf, &offset, &reservation.items_count, sizeof(size_t), sizeof(size_t));
+
+    // for each item, we have to add into the buffer the vm type, amounts and server id
+    for (size_t i = 0; i < reservation.items_count; i++) {
+
+        pack_field(req_buf, &offset, reservation.items[i].vm_type_id,
+                    strlen(reservation.items[i].vm_type_id), MAX_STRING_SIZE);
+        pack_field(req_buf, &offset, &reservation.items[i].amount, sizeof(size_t), sizeof(size_t));
+        pack_field(req_buf, &offset, &reservation.items[i].server_id, sizeof(size_t), sizeof(size_t));
+    }
+
+    /* the reason as to why here we save the result as a variable instead of returning it is
+       because we have to free() the memory after the calloc() call up there */
+    int ret = send_request_get_status(req_buf, total_len);
+    free(req_buf);
+    return ret;
 }
 
 int cloudIst_run(char *reservation_id) {
-    (void) reservation_id;
-    //TODO: send run/arranca command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
-    return 0;
+    if (!reservation_id || strlen(reservation_id) >= MAX_STRING_SIZE) {
+        return 1;
+    }
+
+    char op = (char)EXE;
+    char req_buf[RUN_REQ_SIZE] = {0};
+    size_t offset = 0;
+
+    pack_field(req_buf, &offset, &op, sizeof(char), sizeof(char));  //opcode
+    pack_field(req_buf, &offset, reservation_id, strlen(reservation_id), MAX_STRING_SIZE);
+
+    return send_request_get_status(req_buf, sizeof(req_buf));
+}
+
+/**
+ * Unpacks and prints each VM record from a serialized response buffer.
+ * @param list_buf Buffer containing num_vms consecutive VM entries.
+ * @param num_vms Number of VM entries in list_buf.
+ */
+static void print_vm_list(const char *list_buf, size_t num_vms) {
+    size_t offset = 0;
+
+    // a small loop to go over all vms to print each one of them
+    for (size_t i = 0; i < num_vms; i++) {
+
+        // defines all variables to use for the memcopy of each vm
+        char vm_id[MAX_VM_ID_STRING] = {0};
+        char vm_type_id[MAX_STRING_SIZE] = {0};
+        size_t server_id = 0;
+        char vm_state = 0;
+
+        memcpy(vm_id, list_buf + offset, MAX_VM_ID_STRING);
+        offset += MAX_VM_ID_STRING;
+        memcpy(vm_type_id, list_buf + offset, MAX_STRING_SIZE);
+        offset += MAX_STRING_SIZE;
+        memcpy(&server_id, list_buf + offset, sizeof(size_t));
+        offset += sizeof(size_t);
+        memcpy(&vm_state, list_buf + offset, sizeof(char));
+        offset += sizeof(char);
+
+        print_vm(vm_id, vm_type_id, server_id, vm_state);
+    }
 }
 
 int cloudIst_list_vms() {
-    //TODO: send List command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+    // sends only the list request to server
+    char op = (char)LIST;
+    if (send_request_get_status(&op, sizeof(char)) != 0) {
+        return 1;
+    }
 
-    //TODO: dont forget to print output to stdout using the format from function print_vm()
+    // reads the response to get the ammount of vms from the server
+    size_t num_vms = 0;
+    if (read_all(resp_fd, &num_vms, sizeof(size_t)) != 1) {
+        return 1;
+    }
+    if (num_vms == 0) {     // there's no need to list any vms
+        return 0;
+    }
+
+    /* buffer with all the allocation size * quantity of the vms to read
+       afterwards trying to use the least ammount of syscalls */
+    char *list_buf = malloc(num_vms * LIST_ITEM_SIZE);
+    if (!list_buf) {
+        return 1;
+    }
+
+    if (read_all(resp_fd, list_buf, num_vms * LIST_ITEM_SIZE) != 1) {
+        free(list_buf);
+        return 1;
+    }
+
+    // uses the auxiliar function to print all vms, and frees the malloc
+    print_vm_list(list_buf, num_vms);
+    free(list_buf);
     return 0;
 }
-
 
 int send_command(ParsedCommand *cmd) {
 
@@ -244,8 +386,6 @@ int send_command(ParsedCommand *cmd) {
 
         case EOC:
             return 1;
-
     }
-
     return 0;
 }
