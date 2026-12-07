@@ -1,0 +1,28 @@
+CC = gcc
+
+CFLAGS = -ggdb -std=c17 -D_POSIX_C_SOURCE=200809L -pthread \
+		 -Wall -Werror -Wextra \
+		 -Wcast-align -Wconversion -Wfloat-equal -Wformat=2 -Wnull-dereference -Wshadow -Wsign-conversion -Wundef -Wunreachable-code -Wunused \
+ 		 -fsanitize=undefined
+
+ifneq ($(shell uname -s),Darwin) # if not MacOS
+	CFLAGS += -fmax-errors=5
+endif
+
+all: cloudIST
+
+cloudIST: main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o
+	$(CC) $(CFLAGS) -o cloudIST main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o -lm
+
+filesystem.o: ../common/filesystem.c ../common/filesystem.h
+	$(CC) $(CFLAGS) -c ../common/filesystem.c -o filesystem.o
+
+%.o: %.c %.h
+	$(CC) $(CFLAGS) -c ${@:.o=.c}
+
+clean:
+	rm -f *.o cloudIST
+
+format:
+	@which clang-format >/dev/null 2>&1 || echo "Please install clang-format to run this command"
+	clang-format -i *.c *.h

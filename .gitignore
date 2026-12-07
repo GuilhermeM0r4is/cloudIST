@@ -2,3 +2,5 @@
 public-tests/
 mfcheck.c
 *.pdf
+.DS_Store
+*.o
