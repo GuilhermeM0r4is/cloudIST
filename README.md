@@ -36,7 +36,9 @@ Displayed using "tree" command in macOS terminal in the parent folder.
 │   ├── common.h
 │   ├── constants.h
 │   ├── filesystem.c
-│   └── filesystem.h
+│   ├── filesystem.h
+│   ├── ipc_utils.c
+│   └── ipc_utils.h
 │
 ├── get-to-know.md
 └── README.md

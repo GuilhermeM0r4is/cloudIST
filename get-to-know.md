@@ -50,3 +50,7 @@ ssize_t read(int fd, void *buf, size_t count);
 
 # Falhas com FIFOS
 Quando criarmos FIFOS com o mkfifo(), devemos verificar se == -1, se sim, damos perror("mkfifo");
+
+
+## Signals
+--------------

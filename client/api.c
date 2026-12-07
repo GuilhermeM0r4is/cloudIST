@@ -13,7 +13,6 @@
 #include "parser.h"
 #include "filesystem.h"
 #include "constants.h"
-#include "../common/constants.h"
 #include "../common/ipc_utils.h"
 
 /* static global variables that store the values of request and response paths which are
@@ -165,7 +164,8 @@ int cloudIst_disconnect(void) {
     char op = (char)DISCONNECT;
 
     // gets the result of the write the disconnect into the fd
-    if (write_all(req_fd, &op, sizeof(char)) == 1) {
+    if (write_all(req_fd, &op, sizeof(char)) != 1) {
+        cleanup_session_pipes();
         return 1;
     }
     if (cleanup_session_pipes() == 1) {
@@ -198,6 +198,10 @@ static int send_request_get_status(const void *req_buf, size_t req_len) {
 }
 
 int cloudIst_define(VMType vm_type) {
+    if (strlen(vm_type.id) >= MAX_STRING_SIZE || strlen(vm_type.input_folder) >= MAX_PATH_SIZE
+        || strlen(vm_type.exec_path) >= MAX_PATH_SIZE) {
+        return 1;
+    }
 
     char op = (char)DEFINE;
     char req_buf[DEFINE_REQ_SIZE] = {0};
@@ -216,7 +220,8 @@ int cloudIst_define(VMType vm_type) {
 }
 
 int cloudIst_reserve(Reservation reservation) {
-    if (reservation.items_count == 0 || reservation.items_count > MAX_RESERVATIONS_ITEMS) {
+    if (reservation.items_count == 0 || reservation.items_count > MAX_RESERVATIONS_ITEMS
+        || strlen(reservation.id) >= MAX_STRING_SIZE) {
         return 1;
     }
 
@@ -359,9 +364,10 @@ int send_command(ParsedCommand *cmd) {
         case CMD_LIST:
             if (cloudIst_list_vms()) {
                 fprintf(stderr, "Failed to list VMs.\n");
-            } else {
-                printf("show list");
             }
+            //else {
+            //    printf("show list");    // <- do we have to delete this?
+            //}
             break;
 
         case CMD_WAIT:
