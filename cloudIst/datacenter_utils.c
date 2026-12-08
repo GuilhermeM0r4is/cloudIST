@@ -9,6 +9,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <signal.h>
  
 VMType *VMType_exists(DataCenter *dc, const char* type_id){
 	for(size_t i = 0; i < dc->num_vm_types; i++){
@@ -166,6 +167,7 @@ static int reservation_apply(DataCenter *dc, Reservation *reservation, unsigned 
 	}
  
 	reservation->state = RES_STATE_PENDING;
+	reservation->client_id = client_id;
  
 	free(new_vms);
  
@@ -339,6 +341,9 @@ void reservation_destroy(DataCenter *dc, Reservation *reservation) {
 					(dc->num_reservations - idx - 1) * sizeof(Reservation));
  
 	dc->num_reservations--;
+ 
+	// Wakes up the timer threads waiting for a reservation to end.
+	pthread_cond_broadcast(&dc->reservation_cond);
 }
  
 int reservation_cancel_pending(DataCenter *dc, const char *reservation_id, unsigned int client_id) {
@@ -435,25 +440,9 @@ int vm_prepare_directory(const char *reservation_id, VM *vm, char *vm_dir, size_
 	return 0;
 }
  
-// CPULIMIT = 100 * VM vCPUs * local cores selected for CloudIST
-//            / (vCPUs per server * number of servers)
-// May exceed 100; its maximum is 100 * local cores.
-static long vm_cpu_limit(DataCenter *dc, VMType *type) {
-	double limit = 100.0 * type->required.cpu * (double) dc->local_cores
-	               / (dc->servers[0].total.cpu * (double) dc->num_servers);
-	long max_limit = 100 * (long) dc->local_cores;
-	long rounded = lround(limit);
- 
-	if (rounded < 1)
-		return 1;
- 
-	if (rounded > max_limit)
-		return max_limit;
- 
-	return rounded;
-}
- 
 void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
+	(void) dc; // was only needed to compute the cpulimit
+ 
 	// RAM
 	struct rlimit mem_limit;
 	rlim_t ram_bytes = (rlim_t)vm->type->required.ram * 1024 * 1024 * 1024;
@@ -462,9 +451,6 @@ void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
 	if (setrlimit(RLIMIT_AS, &mem_limit) != 0) {
 		perror("Failed to set RAM limit");
 	}
- 
-	char cpu_limit_str[32];
-	snprintf(cpu_limit_str, sizeof(cpu_limit_str), "%ld", vm_cpu_limit(dc, vm->type));
  
 	char exec_path[MAX_PATH_SIZE];
  
@@ -491,14 +477,14 @@ void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
 	}
 	close(null_fd);
  
-	execlp("cpulimit",
-					"cpulimit",
-					"-q",                 // Mute messages like "process XXXX detected/dead!".
-					"-f",                 // Makes cpu limit run on the foreground.
-					"-l", cpu_limit_str,
-					"--",
-					exec_path,
-					NULL);
+	// The server ignores SIGPIPE and ignored signals survive exec(): restore the
+	// default so the VM behaves like a normal process.
+	signal(SIGPIPE, SIG_DFL);
+ 
+	// No cpulimit (project FAQ): the VM is a direct child of the server, so
+	// vm->pid is the pid of the executable itself and the SIGTERM/SIGKILL of the
+	// timeout (Exercise 2) reach it.
+	execlp(exec_path, exec_path, (char *) NULL);
 	// failed to exec
 	fprintf(stderr, "Failed to exec for VM %s.\n", vm->id);
 	_exit(1);

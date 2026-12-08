@@ -1,9 +1,11 @@
 #include "datacenter.h"
 #include "datacenter_utils.h"
+#include "reservation_timer.h"
  
 #include <stdio.h>
 #include <stdarg.h>
 #include <time.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -76,6 +78,8 @@ int datacenter_init(DataCenter *dc) {
   dc->num_servers = 0;
   dc->num_vm_types = 0;
   dc->num_reservations = 0;
+  dc->sessions = NULL;
+  dc->next_run_id = 0;
  
   int init_error = pthread_mutex_init(&dc->lock, NULL);
   if (init_error != 0) {
@@ -84,11 +88,29 @@ int datacenter_init(DataCenter *dc) {
     return 1;
   }
  
+  // Timer threads sleep on this condition until a timeout, so it uses the
+  // monotonic clock: changes to the wall clock must not affect the timeouts.
+  pthread_condattr_t cond_attr;
+  init_error = pthread_condattr_init(&cond_attr);
+  if (init_error == 0) {
+    init_error = pthread_condattr_setclock(&cond_attr, CLOCK_MONOTONIC);
+    if (init_error == 0)
+      init_error = pthread_cond_init(&dc->reservation_cond, &cond_attr);
+    pthread_condattr_destroy(&cond_attr);
+  }
+  if (init_error != 0) {
+    fprintf(stderr, "Failed to initialize Data Center condition variable: %s\n",
+            strerror(init_error));
+    pthread_mutex_destroy(&dc->lock);
+    return 1;
+  }
+ 
   dc->running = 1;
   init_error = pthread_create(&dc->waiter_tid, NULL, datacenter_vm_wait_thread, (void*) dc);
   if (init_error != 0) {
     fprintf(stderr, "Failed to create VM waiting thread: %s\n",
             strerror(init_error));
+    pthread_cond_destroy(&dc->reservation_cond);
     pthread_mutex_destroy(&dc->lock);
     return 1;
   }
@@ -96,6 +118,7 @@ int datacenter_init(DataCenter *dc) {
   return 0;
 }
  
+// Stops the VM waiter, waits for running VMs to finish, and frees the Data Center's allocated resources
 void datacenter_destroy(DataCenter *dc) {
   // Set the stop flag under the lock so the waiter sees it consistently
   pthread_mutex_lock(&dc->lock);
@@ -110,6 +133,7 @@ void datacenter_destroy(DataCenter *dc) {
     }
   }
   free(dc->servers);
+  pthread_cond_destroy(&dc->reservation_cond);
   pthread_mutex_destroy(&dc->lock);
 }
 // Sets up the Data Center with the given number of servers, each with the specified resources
@@ -139,6 +163,7 @@ int datacenter_setup(DataCenter *dc, size_t num_servers, Resources *resources, s
   return 0;
 }
  
+// Destroys a VM and cleans up its resources, main function is to be called by the waiter thread when a VM
 int datacenter_define_VM(DataCenter *dc, VMType *type){
     if (!file_exists(type->exec_path)) {
         fprintf(stderr, "Invalid executable path %s.\n", type->exec_path);
@@ -170,6 +195,7 @@ int datacenter_define_VM(DataCenter *dc, VMType *type){
     return 0;
 }
  
+// Reserve
 int datacenter_reserve(DataCenter *dc, Reservation *reservation, unsigned int client_id) {
     if(reservation_validate(dc, reservation)) {
         return 1;
@@ -197,6 +223,7 @@ int datacenter_reserve(DataCenter *dc, Reservation *reservation, unsigned int cl
     }  
 }
  
+// Executes a reservation, launching the VMs
 int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     pthread_mutex_lock(&dc->lock);
     Reservation *res = find_pending_reservation(dc, reservation_id);
@@ -215,11 +242,21 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
  
     res->state = RES_STATE_RUNNING;
  
+    // The maximum run time (Exercise 2) starts counting now. If the timer
+    // cannot be started the VMs would run unbounded, so they are killed.
+    if (reservation_timer_start(dc, res) != 0) {
+        fprintf(stderr, "Failed to start the timeout timer for reservation %s.\n", res->id);
+        reservation_signal_vms(res, SIGKILL);
+        pthread_mutex_unlock(&dc->lock);
+        return 1;
+    }
+ 
     pthread_mutex_unlock(&dc->lock);
  
     return 0;
 }
  
+// List
 int datacenter_list(DataCenter *dc) {
   pthread_mutex_lock(&dc->lock);
  
@@ -327,3 +364,24 @@ void datacenter_wait(unsigned int delay_ms){
   struct timespec delay = (struct timespec){delay_ms / 1000, (delay_ms % 1000) * 1000000};
   nanosleep(&delay, NULL);
 }
+ 
+void datacenter_register_session(DataCenter *dc, ClientSession *s) {
+  pthread_mutex_lock(&dc->lock);
+  s->next = dc->sessions;
+  dc->sessions = s;
+  pthread_mutex_unlock(&dc->lock);
+}
+ 
+void datacenter_unregister_session(DataCenter *dc, ClientSession *s) {
+  pthread_mutex_lock(&dc->lock);
+ 
+  ClientSession **link = &dc->sessions;
+  while (*link != NULL && *link != s)
+    link = &(*link)->next;
+ 
+  if (*link != NULL)
+    *link = s->next;
+ 
+  pthread_mutex_unlock(&dc->lock);
+}
+ 

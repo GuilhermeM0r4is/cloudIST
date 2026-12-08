@@ -11,6 +11,18 @@
 #include "../common/common.h"
  
  
+/**
+ * Active client session. The node lives inside the worker's Session (on its
+ * stack) and is linked in dc->sessions between datacenter_register_session()
+ * and datacenter_unregister_session(). It lets the server know, at any time,
+ * whether a client is still connected and which pid to notify (SIGUSR1).
+ */
+typedef struct ClientSession {
+    unsigned int client_id;
+    pid_t pid;                       // pid sent by the client in the connect.
+    struct ClientSession *next;
+} ClientSession;
+ 
 typedef struct DataCenter {
     Server *servers;                 // List of Servers.
     size_t num_servers;              // Number of Servers.
@@ -27,6 +39,11 @@ typedef struct DataCenter {
     pthread_t waiter_tid;
  
     size_t local_cores;
+ 
+    pthread_cond_t reservation_cond;  // Broadcast (with lock held) whenever a reservation is removed.
+                                      // Timer threads wait on it. Uses CLOCK_MONOTONIC.
+    ClientSession *sessions;          // Active client sessions. Protected by lock.
+    unsigned long next_run_id;        // Last run_id handed out. Protected by lock.
 } DataCenter;
 /**
  * Thread-safe printf: prints to stdout while holding the print lock
@@ -121,5 +138,23 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id);
  * @param delay_ms Delay in ms.
  */
 void datacenter_wait(unsigned int delay_ms);
+ 
+/**
+ * Registers an active client session, so that the server can notify the
+ * client (SIGUSR1) if its reservation exceeds the timeout.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param s Session node (client_id and pid already filled in). Must remain
+ *          valid until datacenter_unregister_session().
+ */
+void datacenter_register_session(DataCenter *dc, ClientSession *s);
+ 
+/**
+ * Removes a client session registered with datacenter_register_session().
+ *
+ * @param dc Pointer to a Data Center.
+ * @param s Session node to remove.
+ */
+void datacenter_unregister_session(DataCenter *dc, ClientSession *s);
  
 #endif // DATACENTER__H
