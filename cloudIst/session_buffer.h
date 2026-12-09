@@ -3,9 +3,10 @@
  
 #include <pthread.h>
 #include <stddef.h>
+#include <sys/types.h>
  
 #include "../common/constants.h"
-
+ 
 /**
  * Request for starting a session, already extracted from the OP_CONNECT message read from the
  * registration FIFO. It is the item that circulates in the producer-consumer buffer.
@@ -14,6 +15,7 @@ typedef struct {
   char req_pipe_path[MAX_PIPE_PATH_LENGTH];
   char resp_pipe_path[MAX_PIPE_PATH_LENGTH];
   unsigned int client_id;
+  pid_t client_pid;               // pid of the client, target of SIGUSR1 (Exercise 2)
 } SessionRequest;
  
 /**
