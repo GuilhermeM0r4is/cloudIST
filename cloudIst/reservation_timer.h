@@ -1,8 +1,14 @@
 #ifndef RESERVATION_TIMER__H
 #define RESERVATION_TIMER__H
- 
+
 #include "datacenter.h"
- 
+
+#ifdef __APPLE__
+#define TIMER_CLOCK_ID CLOCK_REALTIME
+#else
+#define TIMER_CLOCK_ID CLOCK_MONOTONIC
+#endif
+
 /**
  * Starts the timer that enforces a reservation's maximum run time
  * (Exercise 2). Must be called with dc->lock held, right after the
@@ -28,7 +34,7 @@
  * @return 1 if the thread could not be created.
  */
 int reservation_timer_start(DataCenter *dc, Reservation *res);
- 
+
 /**
  * Sends a signal to every VM of the reservation that is still running.
  * Must be called with dc->lock held (VMs that already terminated are removed
@@ -38,6 +44,5 @@ int reservation_timer_start(DataCenter *dc, Reservation *res);
  * @param sig Signal to send (e.g. SIGTERM, SIGKILL).
  */
 void reservation_signal_vms(const Reservation *res, int sig);
- 
+
 #endif // RESERVATION_TIMER__H
- 

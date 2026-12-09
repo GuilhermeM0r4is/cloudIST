@@ -54,3 +54,24 @@ Quando criarmos FIFOS com o mkfifo(), devemos verificar se == -1, se sim, damos 
 
 ## Signals
 --------------
+Um sinal é uma interrupção assíncrona enviada pelo kernel a um processo. Quando chega, o kernel suspende o fluxo
+normal da thread que o vai tratar, executa a rotina associada e depois retoma o programa onde estava.
+
+# Tipos de Sinais
+- SIGINT (Ctrl+C) / SIGTERM: Pedido para terminar o servidor de forma limpa;
+- SIGUSR1: Sinal definido pelo utilizador, no CloudIST costuma ser usado para imprimir estado/estatísticas ou
+  acionar uma ação administrativa sem parar o servidor;
+- SIGCHLD: Enviado pelo kernel ao processo pai sempre que um processo filho (uma VM criada com fork) 
+  termina ou é interrompido;
+- SIGALRM: Disparado quando expira um temporizador (alarm() / setitimer()), útil para timeouts de execução das VMs;
+- SIGPIPE: Enviado quando escreves num FIFO/pipe cujo lado de leitura já fechou (por omissão mata o processo por
+  isso o vosso servidor já faz SIG_IGN).
+
+# Para o projeto
+Iremos usar o sigaction() uma vez que é muito mais seguro por ter comportamento mais previsivél e permite controlar
+flags como SA_RESTART.
+
+#include <signal.h>
+static volatile sig_atomic_t got_sigint = 0: 
+garante leitura/escrita atómica numa única instrução de CPU, volatile impede o compilador de otimizar a leitura em
+cache dentro de um while (!got_sigint).

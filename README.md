@@ -7,6 +7,7 @@ commands, having a build in correlation between a client and a server which conn
 
 ## Project Structure
 Displayed using "tree" command in macOS terminal in the parent folder.
+```
 .
 ├── client
 │   ├── api.c
@@ -42,7 +43,7 @@ Displayed using "tree" command in macOS terminal in the parent folder.
 │
 ├── get-to-know.md
 └── README.md
-
+```
 
 ## Client
 To implement the given instructions, we took this decisions:
@@ -54,7 +55,9 @@ To implement the given instructions, we took this decisions:
 - creation of two macros called RESERVE_ITEM_SIZE and RESERVE_HDR_SIZE to allow the calloc() call in cloudIst_reserve()
   to be done using less memory than a defined previous value;
 - a RUN_REQ_SIZE macro that allows the run message to be sent;
-- a LIST_ITEM_SIZE macro to the buffer which allows the allocation for all vms given by the server.
+- a LIST_ITEM_SIZE macro to the buffer which allows the allocation for all vms given by the server;
+- added a pid for connect macros so we can send that to the server when sending the request;
+- changed HDR macro into allowing an extra value, which is related to the timeout value.
 
 # api.c:
 - first we created 4 static variables, so we can use the req/resp paths and fd during the whole file for the
@@ -70,11 +73,24 @@ To implement the given instructions, we took this decisions:
 - cloudIst_define(): packs all fields into the buffer, sending a request afterwards for the server status update;
 - cloudIst_reserve(): takes the reservation, packing all asked fields into the buffer, then takes a for loop which
   runs for each reservation item, assuring the vm_id, amount and server_id of each item gets stored into the buffer,
-  sending a request afterwards and freeing the used memory;
+  sending a request afterwards and freeing the used memory, later we here added the timeout into the buffer so we
+  can this to the server during the request;
 - cloudIst_run(): similar to define, packs two fields, sends and sends the request to the server;
 - print_vm_list(): unpacks and prints each VM record from a serialized response buffer;
 - cloudIst_vm_list(): uses a request to the server by the opcode, gets the ammount of vms back, and then displays
-  all existing vms in the server using an auxiliar function;
+  all existing vms in the server using an auxiliar function.
+
+# common.h:
+- added an unsigned int for timeout in reservation structure.
+
+# paser.c
+- parse_reserve(): adicionado o campo de read_size_t() para lermos o valor do timeout, atualizando o valor da reserva
+  com o unsigned int obtido.
+
+# client.c:
+- criado um handler de sigusr1 no topo como variável global, juntamente a um handler minimalisto e simples async-
+  -signal-safe para quando existir algum timeout durante uma reserva;
+- uso de uma struct sigaction sa, que vai comunicar com o kernel para ele saber como reagir aos sinais;
 
 ## Common
 
@@ -84,4 +100,4 @@ To implement the given instructions, we took this decisions:
   conditions over and over again;
 - close_fd(): closes the file descriptor given, checking errors with unliking paths;
 - unlink_fifo(): same issue as close_fd(), unlinks if non empty;
-- pack_field(): copies a field into a serialized buffer and advances the byte offset.
+- pack_field(): copies a field into a serialized buffer and advances the byte offset;

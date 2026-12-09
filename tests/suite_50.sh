@@ -14,7 +14,7 @@
 # ==============================================================================
 set -uo pipefail
 
-RUN_EX2=0
+RUN_EX2=1
 GUIDE_ONLY=0
 GUIDE_WAIT_MS=1200
 ONLY_TEST=""
@@ -25,6 +25,10 @@ while (( $# > 0 )); do
   case "$1" in
     --ex2)
       RUN_EX2=1
+      shift
+      ;;
+    --ex1)
+      RUN_EX2=0
       shift
       ;;
     --guide)
@@ -130,29 +134,6 @@ sleep 15
 EOF
 chmod +x "$tmpdir"/vm_*.sh
 
-# Fallback shim para cpulimit caso não exista na máquina local
-if ! command -v cpulimit >/dev/null 2>&1; then
-  mkdir -p "$tmpdir/bin"
-  cat >"$tmpdir/bin/cpulimit" <<'EOF'
-#!/bin/sh
-while [ $# -gt 0 ]; do
-  if [ "$1" = "--" ]; then
-    shift
-    break
-  fi
-  shift
-done
-exec "$@"
-EOF
-  chmod +x "$tmpdir/bin/cpulimit"
-  export PATH="$tmpdir/bin:$PATH"
-  printf "%s[NOTA]%s cpulimit não encontrado; a usar shim temporário\n" "$C_BYELLOW" "$C_RESET"
-fi
-
-TS=""
-if (( RUN_EX2 == 1 )); then
-  TS=" 60"
-fi
 
 server_pid=""
 bg_pids=()
@@ -392,7 +373,7 @@ t16_define_relative_paths_and_fractional_cpu() {
   start_server 1 4 10 2 2 2 "$reg" "$tmpdir/srv16.log" || return 1
   cat >"$tmpdir/t16.conf" <<EOF
 D rel_vt ./tests/fixtures/input ./tests/fixtures/worker_fast.sh 1 1 0.25
-R res_rel rel_vt 1 1${TS}
+R res_rel 60 rel_vt 1 1
 A res_rel
 E 300
 L
@@ -410,7 +391,7 @@ t17_define_and_reserve_max_39char_ids() {
   (( ${#vt39} == 39 && ${#rs39} == 39 )) || return 1
   cat >"$tmpdir/t17.conf" <<EOF
 D ${vt39} $tmpdir/entradas /bin/true 1 1 1
-R ${rs39} ${vt39} 1 1${TS}
+R ${rs39} 60 ${vt39} 1 1
 L
 A ${rs39}
 EOF
@@ -442,13 +423,13 @@ t18_define_max_vm_types_128_boundary() {
 t19_reserve_ram_boundaries() {
   local reg="$tmpdir/r19"
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv19.log" || return 1
-  printf "D ram2 %s /bin/true 2 1 1\nR r1 ram2 1 1%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D ram2 %s /bin/true 2 1 1\nR r1 60 ram2 1 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 191 "$tmpdir/p19a" "$tmpdir/s19a" "$reg" >"$tmpdir/c19a.out" 2>"$tmpdir/c19a.err" &&
   grep -q "Reserved r1" "$tmpdir/c19a.out" &&
-  printf "R r2 ram2 2 1%s\nQ\n" "$TS" |
+  printf "R r2 60 ram2 2 1\nQ\n" |
     timeout 10 ./client/client 192 "$tmpdir/p19b" "$tmpdir/s19b" "$reg" >"$tmpdir/c19b.out" 2>"$tmpdir/c19b.err" &&
   grep -q "Reserved r2" "$tmpdir/c19b.out" &&
-  printf "R r3 ram2 3 1%s\nQ\n" "$TS" |
+  printf "R r3 60 ram2 3 1\nQ\n" |
     timeout 10 ./client/client 193 "$tmpdir/p19c" "$tmpdir/s19c" "$reg" >"$tmpdir/c19c.out" 2>"$tmpdir/c19c.err" &&
   grep -q "Error making reservation r3" "$tmpdir/c19c.err"
 }
@@ -456,10 +437,10 @@ t19_reserve_ram_boundaries() {
 t20_reserve_disk_boundaries() {
   local reg="$tmpdir/r20"
   start_server 1 16 4 4 2 2 "$reg" "$tmpdir/srv20.log" || return 1
-  printf "D d2 %s /bin/true 1 2 1\nR d_ok d2 2 1%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D d2 %s /bin/true 1 2 1\nR d_ok 60 d2 2 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 201 "$tmpdir/p20a" "$tmpdir/s20a" "$reg" >"$tmpdir/c20a.out" 2>"$tmpdir/c20a.err" &&
   grep -q "Reserved d_ok" "$tmpdir/c20a.out" &&
-  printf "R d_over d2 3 1%s\nQ\n" "$TS" |
+  printf "R d_over 60 d2 3 1\nQ\n" |
     timeout 10 ./client/client 202 "$tmpdir/p20b" "$tmpdir/s20b" "$reg" >"$tmpdir/c20b.out" 2>"$tmpdir/c20b.err" &&
   grep -q "Error making reservation d_over" "$tmpdir/c20b.err"
 }
@@ -467,10 +448,10 @@ t20_reserve_disk_boundaries() {
 t21_reserve_fractional_cpu_boundaries() {
   local reg="$tmpdir/r21"
   start_server 1 16 16 1.0 2 2 "$reg" "$tmpdir/srv21.log" || return 1
-  printf "D c25 %s /bin/true 1 1 0.25\nR c_ok c25 4 1%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D c25 %s /bin/true 1 1 0.25\nR c_ok 60 c25 4 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 211 "$tmpdir/p21a" "$tmpdir/s21a" "$reg" >"$tmpdir/c21a.out" 2>"$tmpdir/c21a.err" &&
   grep -q "Reserved c_ok" "$tmpdir/c21a.out" &&
-  printf "R c_over c25 5 1%s\nQ\n" "$TS" |
+  printf "R c_over 60 c25 5 1\nQ\n" |
     timeout 10 ./client/client 212 "$tmpdir/p21b" "$tmpdir/s21b" "$reg" >"$tmpdir/c21b.out" 2>"$tmpdir/c21b.err" &&
   grep -q "Error making reservation c_over" "$tmpdir/c21b.err"
 }
@@ -478,7 +459,7 @@ t21_reserve_fractional_cpu_boundaries() {
 t22_reserve_zero_amount() {
   local reg="$tmpdir/r22"
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv22.log" || return 1
-  printf "D zvt %s /bin/true 1 1 1\nR rz zvt 0 1%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D zvt %s /bin/true 1 1 1\nR rz 60 zvt 0 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 22 "$tmpdir/p22" "$tmpdir/s22" "$reg" >"$tmpdir/c22.out" 2>"$tmpdir/c22.err" &&
   grep -q "Error making reservation rz" "$tmpdir/c22.err"
 }
@@ -486,7 +467,7 @@ t22_reserve_zero_amount() {
 t23_reserve_invalid_server_ids() {
   local reg="$tmpdir/r23"
   start_server 2 4 10 4 2 2 "$reg" "$tmpdir/srv23.log" || return 1
-  printf "D svt %s /bin/true 1 1 1\nR rs0 svt 1 0%s\nR rs3 svt 1 3%s\nQ\n" "$tmpdir/entradas" "$TS" "$TS" |
+  printf "D svt %s /bin/true 1 1 1\nR rs0 60 svt 1 0\nR rs3 60 svt 1 3\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 23 "$tmpdir/p23" "$tmpdir/s23" "$reg" >"$tmpdir/c23.out" 2>"$tmpdir/c23.err" &&
   grep -q "Error making reservation rs0" "$tmpdir/c23.err" &&
   grep -q "Error making reservation rs3" "$tmpdir/c23.err"
@@ -495,7 +476,7 @@ t23_reserve_invalid_server_ids() {
 t24_reserve_unknown_vmtype() {
   local reg="$tmpdir/r24"
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv24.log" || return 1
-  printf "R runk nao_existe 1 1%s\nQ\n" "$TS" |
+  printf "R runk 60 nao_existe 1 1\nQ\n" |
     timeout 10 ./client/client 24 "$tmpdir/p24" "$tmpdir/s24" "$reg" >"$tmpdir/c24.out" 2>"$tmpdir/c24.err" &&
   grep -q "Error making reservation runk" "$tmpdir/c24.err"
 }
@@ -506,8 +487,8 @@ t25_reserve_multi_item_same_server_sum() {
   cat >"$tmpdir/t25.conf" <<EOF
 D vta $tmpdir/entradas /bin/true 2 1 1
 D vtb $tmpdir/entradas /bin/true 3 1 1
-R r_sum_over vta 1 1 vtb 1 1${TS}
-R r_sum_ok vta 1 1 vta 1 1${TS}
+R r_sum_over 60 vta 1 1 vtb 1 1
+R r_sum_ok 60 vta 1 1 vta 1 1
 L
 EOF
   timeout 10 ./client/client 25 "$tmpdir/p25" "$tmpdir/s25" "$reg" "$tmpdir/t25.conf" >"$tmpdir/c25.out" 2>"$tmpdir/c25.err" &&
@@ -521,7 +502,7 @@ t26_reserve_four_servers_distribution() {
   start_server 4 4 10 4 2 2 "$reg" "$tmpdir/srv26.log" || return 1
   cat >"$tmpdir/t26.conf" <<EOF
 D v4 $tmpdir/entradas /bin/true 2 1 1
-R r4s v4 1 1 v4 2 2 v4 1 3 v4 2 4${TS}
+R r4s 60 v4 1 1 v4 2 2 v4 1 3 v4 2 4
 L
 EOF
   timeout 10 ./client/client 26 "$tmpdir/p26" "$tmpdir/s26" "$reg" "$tmpdir/t26.conf" >"$tmpdir/c26.out" 2>"$tmpdir/c26.err" &&
@@ -537,8 +518,8 @@ t27_reserve_multiserver_atomic_rollback() {
   start_server 2 4 10 4 2 2 "$reg" "$tmpdir/srv27.log" || return 1
   cat >"$tmpdir/t27.conf" <<EOF
 D vr $tmpdir/entradas /bin/true 2 1 1
-R r_part vr 2 1 vr 3 2${TS}
-R r_s1_full vr 2 1${TS}
+R r_part 60 vr 2 1 vr 3 2
+R r_s1_full 60 vr 2 1
 L
 EOF
   timeout 10 ./client/client 27 "$tmpdir/p27" "$tmpdir/s27" "$reg" "$tmpdir/t27.conf" >"$tmpdir/c27.out" 2>"$tmpdir/c27.err" &&
@@ -552,12 +533,12 @@ t28_one_reservation_per_session_after_run_and_finish() {
   start_server 1 8 16 4 2 2 "$reg" "$tmpdir/srv28.log" || return 1
   cat >"$tmpdir/t28.conf" <<EOF
 D v1s $tmpdir/entradas /bin/true 1 1 1
-R r_first v1s 1 1${TS}
-R r_dup_pend v1s 1 1${TS}
+R r_first 60 v1s 1 1
+R r_dup_pend 60 v1s 1 1
 A r_first
-R r_dup_run v1s 1 1${TS}
+R r_dup_run 60 v1s 1 1
 E 400
-R r_dup_done v1s 1 1${TS}
+R r_dup_done 60 v1s 1 1
 EOF
   timeout 10 ./client/client 28 "$tmpdir/p28" "$tmpdir/s28" "$reg" "$tmpdir/t28.conf" >"$tmpdir/c28.out" 2>"$tmpdir/c28.err" &&
   grep -q "Reserved r_first" "$tmpdir/c28.out" &&
@@ -575,9 +556,9 @@ t29_reserve_max_items_32_and_max_vms_128() {
 
   cat >"$tmpdir/t29a.conf" <<EOF
 D vtiny $tmpdir/entradas /bin/true 1 1 1
-R r_129 vtiny 129 1${TS}
-R r_33${items33}${TS}
-R r_32${items32}${TS}
+R r_129 60 vtiny 129 1
+R r_33 60${items33}
+R r_32 60${items32}
 L
 EOF
   timeout 10 ./client/client 29 "$tmpdir/p29" "$tmpdir/s29" "$reg" "$tmpdir/t29a.conf" >"$tmpdir/c29.out" 2>"$tmpdir/c29.err" &&
@@ -597,7 +578,7 @@ t30_run_error_paths_keep_pipe_aligned() {
   cat >"$tmpdir/t30.conf" <<EOF
 D vr30 $tmpdir/entradas /bin/true 1 1 1
 A sem_reserva
-R r30 vr30 1 1${TS}
+R r30 60 vr30 1 1
 A outra_errada
 A r30
 A r30
@@ -630,7 +611,7 @@ EOF
   start_server 1 8 16 4 2 2 "$reg" "$tmpdir/srv31.log" || return 1
   cat >"$tmpdir/t31.conf" <<EOF
 D v_iso $tmpdir/nested $tmpdir/vm_iso_edit.sh 1 1 1
-R r_iso v_iso 3 1${TS}
+R r_iso 60 v_iso 3 1
 A r_iso
 E 1400
 EOF
@@ -645,14 +626,14 @@ t32_vm_nonzero_exit_still_reaped_and_freed() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv32.log" || return 1
   cat >"$tmpdir/t32a.conf" <<EOF
 D vfail $tmpdir/entradas $tmpdir/vm_fail42.sh 4 1 1
-R r_fail vfail 1 1${TS}
+R r_fail 60 vfail 1 1
 A r_fail
 E 1300
 L
 EOF
   timeout 10 ./client/client 321 "$tmpdir/p32a" "$tmpdir/s32a" "$reg" "$tmpdir/t32a.conf" >"$tmpdir/c32a.out" 2>"$tmpdir/c32a.err" &&
   ! grep -q "VM ID :" "$tmpdir/c32a.out" &&
-  printf "R r_after vfail 1 1%s\nQ\n" "$TS" |
+  printf "R r_after 60 vfail 1 1\nQ\n" |
     timeout 10 ./client/client 322 "$tmpdir/p32b" "$tmpdir/s32b" "$reg" >"$tmpdir/c32b.out" 2>"$tmpdir/c32b.err" &&
   grep -q "Reserved r_after" "$tmpdir/c32b.out"
 }
@@ -679,11 +660,11 @@ t34_list_cross_client_mixed_reserved_and_running() {
   local pA=$!
   bg_pids+=("$pA")
   wait_pattern "$tmpdir/c34a.out" "CloudIST - Connected!" 80 || return 1
-  printf "R r34_pend vm34 1 1%s\n" "$TS" >&3
+  printf "R r34_pend 60 vm34 1 1\n" >&3
   wait_pattern "$tmpdir/c34a.out" "Reserved r34_pend" 80 || return 1
 
   # Cliente B arranca reserva RUNNING no srv 2 e sai
-  printf "R r34_run vm34 1 2%s\nA r34_run\nQ\n" "$TS" |
+  printf "R r34_run 60 vm34 1 2\nA r34_run\nQ\n" |
     timeout 10 ./client/client 342 "$tmpdir/p342" "$tmpdir/s342" "$reg" >"$tmpdir/c34b.out" 2>"$tmpdir/c34b.err" || return 1
 
   # Cliente C lista e tem de ver AMBAS
@@ -709,13 +690,13 @@ EOF
 
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv35.log" || return 1
   # PENDING + Q -> deve libertar 4/4 GB
-  printf "D vm35 %s %s 4 1 1\nR r35p vm35 1 1%s\nQ\n" "$tmpdir/entradas" "$tmpdir/vm_m35.sh" "$TS" |
+  printf "D vm35 %s %s 4 1 1\nR r35p 60 vm35 1 1\nQ\n" "$tmpdir/entradas" "$tmpdir/vm_m35.sh" |
     timeout 10 ./client/client 351 "$tmpdir/p35a" "$tmpdir/s35a" "$reg" >"$tmpdir/c35a.out" 2>"$tmpdir/c35a.err" || return 1
 
   # RUNNING + Q -> deve conseguir reservar 4/4 GB e VM tem de terminar após cliente sair
   local t0 dt
   t0=$(now_ms)
-  printf "R r35r vm35 1 1%s\nA r35r\nQ\n" "$TS" |
+  printf "R r35r 60 vm35 1 1\nA r35r\nQ\n" |
     timeout 10 ./client/client 352 "$tmpdir/p35b" "$tmpdir/s35b" "$reg" >"$tmpdir/c35b.out" 2>"$tmpdir/c35b.err" || return 1
   dt=$(( $(now_ms) - t0 ))
   (( dt < 700 )) || return 1
@@ -735,7 +716,7 @@ E 0
 X comando_invalido
 D vt36 $tmpdir/entradas /bin/true 1 1 1
 # outro comentario
-R r36 vt36 1 1${TS}
+R r36 60 vt36 1 1
 L
 EOF
   # Sem Q no fim -> testa EOF no .conf
@@ -752,15 +733,15 @@ t37_reuse_reservation_id_after_cleanup_and_finish() {
   local reg="$tmpdir/r37"
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv37.log" || return 1
   # 1: PENDING -> sai -> limpa
-  printf "D v37 %s /bin/true 2 1 1\nR same_id v37 1 1%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D v37 %s /bin/true 2 1 1\nR same_id 60 v37 1 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 371 "$tmpdir/p37a" "$tmpdir/s37a" "$reg" >"$tmpdir/c37a.out" 2>"$tmpdir/c37a.err" &&
   grep -q "Reserved same_id" "$tmpdir/c37a.out" &&
   # 2: Reutiliza same_id -> executa -> termina
-  printf "R same_id v37 1 1%s\nA same_id\nE 400\nQ\n" "$TS" |
+  printf "R same_id 60 v37 1 1\nA same_id\nE 400\nQ\n" |
     timeout 10 ./client/client 372 "$tmpdir/p37b" "$tmpdir/s37b" "$reg" >"$tmpdir/c37b.out" 2>"$tmpdir/c37b.err" &&
   grep -q "Running reservation same_id" "$tmpdir/c37b.out" &&
   # 3: Reutiliza same_id outra vez
-  printf "R same_id v37 1 1%s\nQ\n" "$TS" |
+  printf "R same_id 60 v37 1 1\nQ\n" |
     timeout 10 ./client/client 373 "$tmpdir/p37c" "$tmpdir/s37c" "$reg" >"$tmpdir/c37c.out" 2>"$tmpdir/c37c.err" &&
   grep -q "Reserved same_id" "$tmpdir/c37c.out"
 }
@@ -852,7 +833,7 @@ t41_resource_contention_6_clients_on_4gb_server() {
   local pids=()
   for i in $(seq 1 6); do
     cat >"$tmpdir/t41_${i}.conf" <<EOF
-R rc41_${i} vc41 1 1${TS}
+R rc41_${i} 60 vc41 1 1
 A rc41_${i}
 EOF
     timeout 25 ./client/client "$((410+i))" "$tmpdir/p41_${i}" "$tmpdir/s41_${i}" "$reg" "$tmpdir/t41_${i}.conf" \
@@ -873,7 +854,7 @@ t42_sigkill_pending_frees_slot_and_ram() {
   start_server 1 4 10 4 2 1 "$reg" "$tmpdir/srv42.log" || return 1
   cat >"$tmpdir/t42a.conf" <<EOF
 D v42 $tmpdir/entradas /bin/true 4 1 1
-R r42p v42 1 1${TS}
+R r42p 60 v42 1 1
 E 15000
 EOF
   stdbuf -oL ./client/client 421 "$tmpdir/p42a" "$tmpdir/s42a" "$reg" "$tmpdir/t42a.conf" >"$tmpdir/c42a.out" 2>"$tmpdir/c42a.err" &
@@ -884,7 +865,7 @@ EOF
   wait "$kp" 2>/dev/null || true
   rm -f "$tmpdir/p42a" "$tmpdir/s42a"
 
-  printf "R r42_next v42 1 1%s\nL\nQ\n" "$TS" |
+  printf "R r42_next 60 v42 1 1\nL\nQ\n" |
     timeout 10 ./client/client 422 "$tmpdir/p42b" "$tmpdir/s42b" "$reg" >"$tmpdir/c42b.out" 2>"$tmpdir/c42b.err" &&
   grep -q "Reserved r42_next" "$tmpdir/c42b.out" &&
   ! grep -q "r42p_1" "$tmpdir/c42b.out"
@@ -895,7 +876,7 @@ t43_sigterm_pending_frees_slot_and_ram() {
   start_server 1 4 10 4 2 1 "$reg" "$tmpdir/srv43.log" || return 1
   cat >"$tmpdir/t43a.conf" <<EOF
 D v43 $tmpdir/entradas /bin/true 4 1 1
-R r43p v43 1 1${TS}
+R r43p 60 v43 1 1
 E 15000
 EOF
   stdbuf -oL ./client/client 431 "$tmpdir/p43a" "$tmpdir/s43a" "$reg" "$tmpdir/t43a.conf" >"$tmpdir/c43a.out" 2>"$tmpdir/c43a.err" &
@@ -906,7 +887,7 @@ EOF
   wait "$kp" 2>/dev/null || true
   rm -f "$tmpdir/p43a" "$tmpdir/s43a"
 
-  printf "R r43_next v43 1 1%s\nQ\n" "$TS" |
+  printf "R r43_next 60 v43 1 1\nQ\n" |
     timeout 10 ./client/client 432 "$tmpdir/p43b" "$tmpdir/s43b" "$reg" >"$tmpdir/c43b.out" 2>"$tmpdir/c43b.err" &&
   grep -q "Reserved r43_next" "$tmpdir/c43b.out"
 }
@@ -925,7 +906,7 @@ EOF
   start_server 1 4 10 4 2 1 "$reg" "$tmpdir/srv44.log" || return 1
   cat >"$tmpdir/t44a.conf" <<EOF
 D v44 $tmpdir/entradas $tmpdir/vm_m44.sh 4 1 1
-R r44r v44 1 1${TS}
+R r44r 60 v44 1 1
 A r44r
 E 15000
 EOF
@@ -946,9 +927,9 @@ EOF
 t45_selective_cleanup_same_client_id_pending_and_running() {
   local reg="$tmpdir/r45"
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv45.log" || return 1
-  printf "D v45 %s %s 2 1 1\nR r45_run v45 1 1%s\nA r45_run\nQ\n" "$tmpdir/entradas" "$tmpdir/vm_slow.sh" "$TS" |
+  printf "D v45 %s %s 2 1 1\nR r45_run 60 v45 1 1\nA r45_run\nQ\n" "$tmpdir/entradas" "$tmpdir/vm_slow.sh" |
     timeout 10 ./client/client 450 "$tmpdir/p45a" "$tmpdir/s45a" "$reg" >/dev/null 2>&1 || return 1
-  printf "R r45_pend v45 1 1%s\nQ\n" "$TS" |
+  printf "R r45_pend 60 v45 1 1\nQ\n" |
     timeout 10 ./client/client 450 "$tmpdir/p45b" "$tmpdir/s45b" "$reg" >"$tmpdir/c45b.out" 2>"$tmpdir/c45b.err" || return 1
   grep -q "Reserved r45_pend" "$tmpdir/c45b.out" || return 1
 
@@ -997,7 +978,7 @@ t47_concurrent_list_storm_during_vm_churn() {
   for w in $(seq 1 6); do
     local srv=$(( ((w - 1) % 3) + 1 ))
     cat >"$tmpdir/t47w_${w}.conf" <<EOF
-R rw47_${w} v47 2 ${srv}${TS}
+R rw47_${w} 60 v47 2 ${srv}
 A rw47_${w}
 E 150
 L
@@ -1021,9 +1002,9 @@ t48_chaos_10_clients_4_killed_midflight() {
   local kill_pids=() surv_pids=()
   for k in 1 2 3 4; do
     if (( k <= 2 )); then
-      printf "R rk48_%d v48 2 1%s\nE 15000\n" "$k" "$TS" >"$tmpdir/t48k_${k}.conf"
+      printf "R rk48_%d 60 v48 2 1\nE 15000\n" "$k" >"$tmpdir/t48k_${k}.conf"
     else
-      printf "R rk48_%d v48 1 2%s\nA rk48_%d\nE 15000\n" "$k" "$TS" "$k" >"$tmpdir/t48k_${k}.conf"
+      printf "R rk48_%d 60 v48 1 2\nA rk48_%d\nE 15000\n" "$k" "$k" >"$tmpdir/t48k_${k}.conf"
     fi
     stdbuf -oL ./client/client "$((4810+k))" "$tmpdir/p48k_${k}" "$tmpdir/s48k_${k}" "$reg" "$tmpdir/t48k_${k}.conf" \
       >"$tmpdir/c48k_${k}.out" 2>"$tmpdir/c48k_${k}.err" &
@@ -1032,7 +1013,7 @@ t48_chaos_10_clients_4_killed_midflight() {
   done
   for s in $(seq 1 6); do
     local srv=$(( ((s - 1) % 2) + 1 ))
-    printf "R rs48_%d v48 1 %d%s\nA rs48_%d\nL\n" "$s" "$srv" "$TS" "$s" >"$tmpdir/t48s_${s}.conf"
+    printf "R rs48_%d 60 v48 1 %d\nA rs48_%d\nL\n" "$s" "$srv" "$s" >"$tmpdir/t48s_${s}.conf"
     timeout 25 ./client/client "$((4820+s))" "$tmpdir/p48s_${s}" "$tmpdir/s48s_${s}" "$reg" "$tmpdir/t48s_${s}.conf" \
       >"$tmpdir/c48s_${s}.out" 2>"$tmpdir/c48s_${s}.err" &
     surv_pids+=("$!")
@@ -1061,7 +1042,7 @@ t49_heavy_stress_30_clients_max5() {
     local srv=$(( ((i - 1) % 4) + 1 ))
     cat >"$tmpdir/t49_${i}.conf" <<EOF
 D vt49_${i} $tmpdir/entradas $tmpdir/vm_fast.sh 1 1 1
-R res49_${i} vt49_${i} 1 ${srv}${TS}
+R res49_${i} 60 vt49_${i} 1 ${srv}
 A res49_${i}
 L
 EOF
@@ -1095,7 +1076,7 @@ t50_server_fd_leak_and_zombie_check() {
   # 15 sessões normais + 5 mortas com kill -9
   local pids=()
   for i in $(seq 1 15); do
-    printf "R r50_%d v50 1 1%s\nA r50_%d\nL\n" "$i" "$TS" "$i" >"$tmpdir/t50_${i}.conf"
+    printf "R r50_%d 60 v50 1 1\nA r50_%d\nL\n" "$i" "$i" >"$tmpdir/t50_${i}.conf"
     timeout 20 ./client/client "$((5000+i))" "$tmpdir/p50_${i}" "$tmpdir/s50_${i}" "$reg" "$tmpdir/t50_${i}.conf" \
       >"$tmpdir/c50_${i}.out" 2>"$tmpdir/c50_${i}.err" &
     pids+=("$!")
@@ -1103,7 +1084,7 @@ t50_server_fd_leak_and_zombie_check() {
   for p in "${pids[@]}"; do wait "$p" || return 1; done
 
   for k in 1 2 3 4 5; do
-    printf "R r50k_%d v50 1 2%s\nE 15000\n" "$k" "$TS" >"$tmpdir/t50k_${k}.conf"
+    printf "R r50k_%d 60 v50 1 2\nE 15000\n" "$k" >"$tmpdir/t50k_${k}.conf"
     stdbuf -oL ./client/client "$((5050+k))" "$tmpdir/p50k_${k}" "$tmpdir/s50k_${k}" "$reg" "$tmpdir/t50k_${k}.conf" \
       >"$tmpdir/c50k_${k}.out" 2>"$tmpdir/c50k_${k}.err" &
     local kp=$!
@@ -1146,7 +1127,7 @@ t51_ex2_sigusr1_idle_pending_frees_ram() {
   local pA=$!
   bg_pids+=("$pA")
   wait_pattern "$tmpdir/c51a.out" "CloudIST - Connected!" 80 || return 1
-  printf "R r51s v51 2 1 60\n" >&5
+  printf "R r51s 60 v51 2 1\n" >&5
   wait_pattern "$tmpdir/c51a.out" "Reserved r51s" 80 || return 1
 
   kill -USR1 "$pA"
@@ -1160,7 +1141,7 @@ t51_ex2_sigusr1_idle_pending_frees_ram() {
   (( ok == 1 )) && [[ -s "$tmpdir/c51a.err" ]] || return 1
 
   sleep 0.2
-  printf "L\nR r51after v51 2 1 60\nQ\n" |
+  printf "L\nR r51after 60 v51 2 1\nQ\n" |
     timeout 10 ./client/client 512 "$tmpdir/p51b" "$tmpdir/s51b" "$reg" >"$tmpdir/c51b.out" 2>"$tmpdir/c51b.err" &&
   ! grep -q "r51s_" "$tmpdir/c51b.out" &&
   grep -q "Reserved r51after" "$tmpdir/c51b.out"
@@ -1193,7 +1174,7 @@ t53_ex2_server_timeout_sigterm() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv53.log" || return 1
   cat >"$tmpdir/t53.conf" <<EOF
 D v53 $tmpdir/entradas $tmpdir/vm_sleep15.sh 2 1 1
-R r53 v53 1 1 2
+R r53 2 v53 1 1
 A r53
 E 10000
 EOF
@@ -1212,7 +1193,7 @@ t54_ex2_server_timeout_sigkill_after_2s_grace() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv54.log" || return 1
   cat >"$tmpdir/t54.conf" <<EOF
 D v54 $tmpdir/entradas $tmpdir/vm_stubborn.sh 2 1 1
-R r54 v54 1 1 2
+R r54 2 v54 1 1
 A r54
 E 12000
 EOF
@@ -1231,7 +1212,7 @@ t55_ex2_vm_finishes_before_timeout_no_signal() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv55.log" || return 1
   cat >"$tmpdir/t55.conf" <<EOF
 D v55 $tmpdir/entradas $tmpdir/vm_fast.sh 2 1 1
-R r55 v55 1 1 4
+R r55 4 v55 1 1
 A r55
 E 1000
 L
@@ -1253,7 +1234,7 @@ t56_ex2_sigusr1_isolation_between_two_clients() {
 
   cat >"$tmpdir/t56a.conf" <<EOF
 D v56 $tmpdir/entradas $tmpdir/vm_sleep15.sh 2 1 1
-R r56 v56 1 1 2
+R r56 2 v56 1 1
 A r56
 E 10000
 EOF
@@ -1274,11 +1255,11 @@ EOF
 t57_dual_boundary_ram_and_disk() {
   local reg="$tmpdir/r57"
   start_server 1 4 4 4 2 2 "$reg" "$tmpdir/srv57.log" || return 1
-  printf "D rd22 %s /bin/true 2 2 1\nD rd23 %s /bin/true 2 3 1\nR r_exact rd22 2 1%s\nQ\n" \
-    "$tmpdir/entradas" "$tmpdir/entradas" "$TS" |
+  printf "D rd22 %s /bin/true 2 2 1\nD rd23 %s /bin/true 2 3 1\nR r_exact 60 rd22 2 1\nQ\n" \
+    "$tmpdir/entradas" "$tmpdir/entradas" |
     timeout 10 ./client/client 571 "$tmpdir/p57a" "$tmpdir/s57a" "$reg" >"$tmpdir/c57a.out" 2>"$tmpdir/c57a.err" &&
   grep -q "Reserved r_exact" "$tmpdir/c57a.out" &&
-  printf "R r_over_both rd22 3 1%s\nR r_over_disk rd23 2 1%s\nQ\n" "$TS" "$TS" |
+  printf "R r_over_both 60 rd22 3 1\nR r_over_disk 60 rd23 2 1\nQ\n" |
     timeout 10 ./client/client 572 "$tmpdir/p57b" "$tmpdir/s57b" "$reg" >"$tmpdir/c57b.out" 2>"$tmpdir/c57b.err" &&
   grep -q "Error making reservation r_over_both" "$tmpdir/c57b.err" &&
   grep -q "Error making reservation r_over_disk" "$tmpdir/c57b.err"
@@ -1287,10 +1268,10 @@ t57_dual_boundary_ram_and_disk() {
 t58_exact_binary_fraction_cpu_0125() {
   local reg="$tmpdir/r58"
   start_server 1 16 16 1.0 2 2 "$reg" "$tmpdir/srv58.log" || return 1
-  printf "D c125 %s /bin/true 1 1 0.125\nR c8 c125 8 1%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D c125 %s /bin/true 1 1 0.125\nR c8 60 c125 8 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 581 "$tmpdir/p58a" "$tmpdir/s58a" "$reg" >"$tmpdir/c58a.out" 2>"$tmpdir/c58a.err" &&
   grep -q "Reserved c8" "$tmpdir/c58a.out" &&
-  printf "R c9 c125 9 1%s\nQ\n" "$TS" |
+  printf "R c9 60 c125 9 1\nQ\n" |
     timeout 10 ./client/client 582 "$tmpdir/p58b" "$tmpdir/s58b" "$reg" >"$tmpdir/c58b.out" 2>"$tmpdir/c58b.err" &&
   grep -q "Error making reservation c9" "$tmpdir/c58b.err"
 }
@@ -1307,12 +1288,12 @@ t59_server1_full_does_not_block_server2() {
   local pA=$!
   bg_pids+=("$pA")
   wait_pattern "$tmpdir/c59a.out" "CloudIST - Connected!" 80 || return 1
-  printf "R r59_s1 v59 2 1%s\n" "$TS" >&3
+  printf "R r59_s1 60 v59 2 1\n" >&3
   wait_pattern "$tmpdir/c59a.out" "Reserved r59_s1" 80 || return 1
 
   local t0 dt
   t0=$(now_ms)
-  printf "R r59_s2 v59 2 2%s\nL\nQ\n" "$TS" |
+  printf "R r59_s2 60 v59 2 2\nL\nQ\n" |
     timeout 10 ./client/client 592 "$tmpdir/p59b" "$tmpdir/s59b" "$reg" >"$tmpdir/c59b.out" 2>"$tmpdir/c59b.err" || return 1
   dt=$(( $(now_ms) - t0 ))
 
@@ -1346,7 +1327,7 @@ t60_guide2_variant_full_d_r_l_during_wait() {
   sleep 0.2
 
   # Durante espera de B, A executa D + R + L completos
-  printf "D v60 %s /bin/true 2 1 1\nR r60 v60 1 1%s\nL\n" "$tmpdir/entradas" "$TS" >&3
+  printf "D v60 %s /bin/true 2 1 1\nR r60 60 v60 1 1\nL\n" "$tmpdir/entradas" >&3
   wait_pattern "$tmpdir/c60a.out" "State: RESERVED" 60 || return 1
   kill -0 "$pB" 2>/dev/null || return 1
   ! grep -q "CloudIST - Connected!" "$tmpdir/c60c.out" 2>/dev/null || return 1
@@ -1455,10 +1436,10 @@ t62_guide2_variant_two_waiters_admitted_one_by_one() {
 t63_multiserver_pending_cleanup_on_clean_disconnect() {
   local reg="$tmpdir/r63"
   start_server 2 4 10 4 2 2 "$reg" "$tmpdir/srv63.log" || return 1
-  printf "D v63 %s /bin/true 2 1 1\nR r63a v63 2 1 v63 2 2%s\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D v63 %s /bin/true 2 1 1\nR r63a 60 v63 2 1 v63 2 2\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 631 "$tmpdir/p63a" "$tmpdir/s63a" "$reg" >"$tmpdir/c63a.out" 2>"$tmpdir/c63a.err" &&
   grep -q "Reserved r63a" "$tmpdir/c63a.out" &&
-  printf "R r63b v63 2 1 v63 2 2%s\nQ\n" "$TS" |
+  printf "R r63b 60 v63 2 1 v63 2 2\nQ\n" |
     timeout 10 ./client/client 632 "$tmpdir/p63b" "$tmpdir/s63b" "$reg" >"$tmpdir/c63b.out" 2>"$tmpdir/c63b.err" &&
   grep -q "Reserved r63b" "$tmpdir/c63b.out"
 }
@@ -1468,7 +1449,7 @@ t64_multiserver_pending_cleanup_on_sigkill() {
   start_server 2 4 10 4 2 1 "$reg" "$tmpdir/srv64.log" || return 1
   cat >"$tmpdir/t64a.conf" <<EOF
 D v64 $tmpdir/entradas /bin/true 2 1 1
-R r64a v64 2 1 v64 2 2${TS}
+R r64a 60 v64 2 1 v64 2 2
 E 15000
 EOF
   stdbuf -oL ./client/client 641 "$tmpdir/p64a" "$tmpdir/s64a" "$reg" "$tmpdir/t64a.conf" >"$tmpdir/c64a.out" 2>"$tmpdir/c64a.err" &
@@ -1479,7 +1460,7 @@ EOF
   wait "$kp" 2>/dev/null || true
   rm -f "$tmpdir/p64a" "$tmpdir/s64a"
 
-  printf "R r64b v64 2 1 v64 2 2%s\nQ\n" "$TS" |
+  printf "R r64b 60 v64 2 1 v64 2 2\nQ\n" |
     timeout 10 ./client/client 642 "$tmpdir/p64b" "$tmpdir/s64b" "$reg" >"$tmpdir/c64b.out" 2>"$tmpdir/c64b.err" &&
   grep -q "Reserved r64b" "$tmpdir/c64b.out"
 }
@@ -1494,7 +1475,7 @@ t65_observable_lifecycle_reserved_running_gone_from_other_client() {
   bg_pids+=("$pA")
   wait_pattern "$tmpdir/c65a.out" "CloudIST - Connected!" 80 || return 1
 
-  printf "D v65 %s %s 2 1 1\nR r65 v65 1 1%s\n" "$tmpdir/entradas" "$tmpdir/vm_med.sh" "$TS" >&3
+  printf "D v65 %s %s 2 1 1\nR r65 60 v65 1 1\n" "$tmpdir/entradas" "$tmpdir/vm_med.sh" >&3
   wait_pattern "$tmpdir/c65a.out" "Reserved r65" 80 || return 1
 
   # 1) Observador vê RESERVED
@@ -1522,10 +1503,10 @@ t66_shared_vmtypes_cascade_across_3_clients() {
   start_server 1 8 16 4 2 2 "$reg" "$tmpdir/srv66.log" || return 1
   printf "D vta66 %s /bin/true 1 1 1\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 661 "$tmpdir/p66a" "$tmpdir/s66a" "$reg" >/dev/null 2>&1 || return 1
-  printf "D vtb66 %s /bin/true 2 1 1\nR r66b vta66 1 1%s\nA r66b\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D vtb66 %s /bin/true 2 1 1\nR r66b 60 vta66 1 1\nA r66b\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 662 "$tmpdir/p66b" "$tmpdir/s66b" "$reg" >"$tmpdir/c66b.out" 2>&1 || return 1
   grep -q "Running reservation r66b" "$tmpdir/c66b.out" || return 1
-  printf "R r66c vta66 1 1 vtb66 1 1%s\nL\nA r66c\nQ\n" "$TS" |
+  printf "R r66c 60 vta66 1 1 vtb66 1 1\nL\nA r66c\nQ\n" |
     timeout 10 ./client/client 663 "$tmpdir/p66c" "$tmpdir/s66c" "$reg" >"$tmpdir/c66c.out" 2>&1 &&
   grep -q "VM Type: vta66" "$tmpdir/c66c.out" &&
   grep -q "VM Type: vtb66" "$tmpdir/c66c.out" &&
@@ -1542,7 +1523,7 @@ t67_server_restart_same_register_fifo() {
 
   # Reinicia no MESMO FIFO com novas especificações
   start_server 2 8 20 4 2 2 "$reg" "$tmpdir/srv67b.log" || return 1
-  printf "R r_old old_vt 1 1%s\nQ\n" "$TS" |
+  printf "R r_old 60 old_vt 1 1\nQ\n" |
     timeout 10 ./client/client 672 "$tmpdir/p67b" "$tmpdir/s67b" "$reg" >"$tmpdir/c67b.out" 2>"$tmpdir/c67b.err" &&
   grep -q "Servers       : 2" "$tmpdir/c67b.out" &&
   grep -q "RAM / Server  : 8" "$tmpdir/c67b.out" &&
@@ -1560,7 +1541,7 @@ t68_client_wait_does_not_block_other_client_ops() {
 
   local t0 dt
   t0=$(now_ms)
-  printf "D v68 %s /bin/true 2 1 1\nR r68 v68 1 1%s\nA r68\nL\nQ\n" "$tmpdir/entradas" "$TS" |
+  printf "D v68 %s /bin/true 2 1 1\nR r68 60 v68 1 1\nA r68\nL\nQ\n" "$tmpdir/entradas" |
     timeout 10 ./client/client 682 "$tmpdir/p68b" "$tmpdir/s68b" "$reg" >"$tmpdir/c68b.out" 2>"$tmpdir/c68b.err" || return 1
   dt=$(( $(now_ms) - t0 ))
 
@@ -1577,7 +1558,7 @@ t69_20_concurrent_vms_on_single_server() {
 
   local pids=()
   for i in 1 2 3 4; do
-    printf "R r69_%d v69 5 1%s\nA r69_%d\n" "$i" "$TS" "$i" >"$tmpdir/t69_${i}.conf"
+    printf "R r69_%d 60 v69 5 1\nA r69_%d\n" "$i" "$i" >"$tmpdir/t69_${i}.conf"
     timeout 15 ./client/client "$((690+i))" "$tmpdir/p69_${i}" "$tmpdir/s69_${i}" "$reg" "$tmpdir/t69_${i}.conf" \
       >"$tmpdir/c69_${i}.out" 2>"$tmpdir/c69_${i}.err" &
     pids+=("$!")
@@ -1585,7 +1566,7 @@ t69_20_concurrent_vms_on_single_server() {
   for p in "${pids[@]}"; do wait "$p" || return 1; done
 
   sleep 1.3
-  printf "R r69_all v69 20 1%s\nL\nQ\n" "$TS" |
+  printf "R r69_all 60 v69 20 1\nL\nQ\n" |
     timeout 10 ./client/client 699 "$tmpdir/p699" "$tmpdir/s699" "$reg" >"$tmpdir/c699.out" 2>"$tmpdir/c699.err" &&
   grep -q "Reserved r69_all" "$tmpdir/c699.out" &&
   (( $(grep -c "State: RESERVED" "$tmpdir/c699.out") == 20 ))
@@ -1614,8 +1595,8 @@ EOF
   chmod +x "$tmpdir/vm_mkout.sh"
 
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv71.log" || return 1
-  printf "D v71 %s %s 1 1 1\nR r71_clean v71 2 1%s\nA r71_clean\nE 1300\nQ\n" \
-    "$tmpdir/entradas" "$tmpdir/vm_mkout.sh" "$TS" |
+  printf "D v71 %s %s 1 1 1\nR r71_clean 60 v71 2 1\nA r71_clean\nE 1300\nQ\n" \
+    "$tmpdir/entradas" "$tmpdir/vm_mkout.sh" |
     timeout 10 ./client/client 710 "$tmpdir/p71" "$tmpdir/s71" "$reg" >"$tmpdir/c71.out" 2>"$tmpdir/c71.err" &&
   grep -q "Running reservation r71_clean" "$tmpdir/c71.out" &&
   [[ ! -d /tmp/CloudIST/r71_clean ]]
@@ -1626,8 +1607,8 @@ t72_failed_reserve_does_not_consume_session_reservation_slot() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv72.log" || return 1
   cat >"$tmpdir/t72.conf" <<EOF
 D v72 $tmpdir/entradas /bin/true 2 1 1
-R r72_fail v72 3 1${TS}
-R r72_ok v72 2 1${TS}
+R r72_fail 60 v72 3 1
+R r72_ok 60 v72 2 1
 L
 EOF
   timeout 10 ./client/client 720 "$tmpdir/p72" "$tmpdir/s72" "$reg" "$tmpdir/t72.conf" >"$tmpdir/c72.out" 2>"$tmpdir/c72.err" &&
@@ -1645,7 +1626,7 @@ t73_ex2_sigusr1_on_running_client_preserves_running_vm() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv73.log" || return 1
   cat >"$tmpdir/t73a.conf" <<EOF
 D v73 $tmpdir/entradas $tmpdir/vm_slow.sh 2 1 1
-R r73 v73 1 1 60
+R r73 60 v73 1 1
 A r73
 E 15000
 EOF
@@ -1666,7 +1647,7 @@ t74_ex2_timeout_kills_all_3_vms_in_reservation() {
   start_server 1 8 16 4 2 2 "$reg" "$tmpdir/srv74.log" || return 1
   cat >"$tmpdir/t74.conf" <<EOF
 D v74 $tmpdir/entradas $tmpdir/vm_sleep15.sh 2 1 1
-R r74 v74 3 1 2
+R r74 2 v74 3 1
 A r74
 E 10000
 EOF
@@ -1684,8 +1665,8 @@ t75_ex2_two_clients_different_timeouts_2s_vs_6s() {
     "$tmpdir/entradas" "$tmpdir/vm_sleep15.sh" "$tmpdir/entradas" "$tmpdir/vm_fast.sh" |
     timeout 10 ./client/client 750 "$tmpdir/p750" "$tmpdir/s750" "$reg" >/dev/null 2>&1 || return 1
 
-  printf "R r75a v_sl 1 1 2\nA r75a\nE 10000\n" >"$tmpdir/t75a.conf"
-  printf "R r75b v_fs 1 1 6\nA r75b\nE 1200\n" >"$tmpdir/t75b.conf"
+  printf "R r75a 2 v_sl 1 1\nA r75a\nE 10000\n" >"$tmpdir/t75a.conf"
+  printf "R r75b 6 v_fs 1 1\nA r75b\nE 1200\n" >"$tmpdir/t75b.conf"
 
   timeout 12 ./client/client 751 "$tmpdir/p75a" "$tmpdir/s75a" "$reg" "$tmpdir/t75a.conf" >"$tmpdir/c75a.out" 2>"$tmpdir/c75a.err" &
   local pA=$!
@@ -1702,14 +1683,14 @@ t76_ex2_ram_recovered_after_server_timeout() {
   start_server 1 4 10 4 2 2 "$reg" "$tmpdir/srv76.log" || return 1
   cat >"$tmpdir/t76a.conf" <<EOF
 D v76 $tmpdir/entradas $tmpdir/vm_sleep15.sh 4 1 1
-R r76a v76 1 1 2
+R r76a 2 v76 1 1
 A r76a
 E 10000
 EOF
   timeout 12 ./client/client 761 "$tmpdir/p76a" "$tmpdir/s76a" "$reg" "$tmpdir/t76a.conf" >"$tmpdir/c76a.out" 2>"$tmpdir/c76a.err" || true
   [[ -s "$tmpdir/c76a.err" ]] || return 1
   sleep 0.6
-  printf "R r76b v76 1 1 60\nQ\n" |
+  printf "R r76b 60 v76 1 1\nQ\n" |
     timeout 10 ./client/client 762 "$tmpdir/p76b" "$tmpdir/s76b" "$reg" >"$tmpdir/c76b.out" 2>"$tmpdir/c76b.err" &&
   grep -q "Reserved r76b" "$tmpdir/c76b.out"
 }

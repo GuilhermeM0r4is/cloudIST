@@ -1,5 +1,6 @@
-# Suite de Testes — CloudIST
-Testes automatizados baseados no enunciado da 2.ª parte e no guião oficial
+# Suite de Testes — CloudIST (Parte 2)
+
+Testes automatizados baseados no enunciado da 2.ª parte e no guião oficial [`tecnico-so/test-guide_cloudist_part-2`](https://github.com/tecnico-so/test-guide_cloudist_part-2).
 
 ## Scripts Disponíveis
 
@@ -14,17 +15,17 @@ Testes automatizados baseados no enunciado da 2.ª parte e no guião oficial
 ## Como Correr a Suite Principal (`tests/suite_50.sh`)
 
 ```bash
-# Todos os 66 testes do Exercício 1 (T01..T50 e T57..T72)
+# Todos os 76 testes (Exercício 1 + Exercício 2: SIGUSR1 e Timeouts — modo por defeito)
 ./tests/suite_50.sh
 
-# Apenas os testes centrais do Guião Oficial (T19, T20, T21, T39)
+# Apenas os 66 testes do Exercício 1 (T01..T50 e T57..T72)
+./tests/suite_50.sh --ex1
+
+# Apenas os testes centrais do Guião Oficial (T19, T20, T21, T39, T51..T56)
 ./tests/suite_50.sh --guide
 
 # Usar exatamente E 15000 (15s) no T39, igual ao passo 2.1 do guião oficial
 ./tests/suite_50.sh --exact-wait
-
-# Todos os 76 testes (Exercício 1 + Exercício 2: SIGUSR1 e Timeouts)
-./tests/suite_50.sh --ex2
 
 # Correr apenas um teste específico (ex.: T40)
 ./tests/suite_50.sh --only T40
@@ -70,4 +71,4 @@ O ficheiro `tests/confs/espera.conf` contém `E 15000`, pronto para reproduzir m
 ./client/client 13 /tmp/p13 /tmp/s13 /tmp/reg.fifo
 ```
 
-> **Nota sobre `cpulimit`:** Caso `cpulimit` não esteja instalado na máquina local, os scripts usam automaticamente um *shim* temporário para permitir testar o ciclo de vida das VMs. Antes da entrega final (especialmente no Exercício 2), testa com o `cpulimit` real instalado ou nos PCs dos laboratórios.
+> **Nota sobre `cpulimit` e comando `R`:** Conforme o FAQ oficial da 2.ª entrega, as VMs são lançadas diretamente via `execl()` (sem `cpulimit`) e o comando `R` usa o formato `R <ID_RESERVA> <TIMEOUT> [<TIPO_VM> <QTD> <ID_SERVIDOR>]+`.

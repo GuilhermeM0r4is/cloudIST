@@ -8,6 +8,58 @@
 #include <fcntl.h>
 #include <string.h>
 #include <errno.h>
+#include <signal.h>
+
+static volatile sig_atomic_t sigusr1_received = 0;
+
+/**
+ * Sets the atomic flag indicating that the server terminated a reservation
+ * due to a timeout, allowing the main loop to clean up and disconnect safely.
+ * @param sig A signal SIGUSR1 to turn as received.
+ */
+static void handle_sigusr1(int sig) {
+    (void)sig;
+    sigusr1_received = 1;
+}
+
+/**
+ * Configures signal handling for the client process.
+ * Registers an async-signal-safe handler for SIGUSR1 without SA_RESTART
+ * so blocking syscalls abort with EINTR on reservation timeout, and ignores SIGPIPE.
+ * @return 0 on success, -1 on failure.
+ */
+static int setup_signals(void) {
+
+    // configuration form to send to kernel so it knows how to act to each signal given to it
+    struct sigaction sa;
+    // assures the memory residuo from the stack is cleared before usage
+    memset(&sa, 0, sizeof(sa));
+
+    /* we're telling it that when SIGUSR1 arrives, we should interrupt the current execution function
+       and go to the given one which is handle_sigusr1 that we created */
+    sa.sa_handler = handle_sigusr1;
+
+    /* this assures using a mask for the signal that when the handle is working, we can temporarily stop any
+       other extra signal that we might receive in the meantime, the sigemptyset initializes it as all empty,
+       since this mask can change its logic from each operating system, we have to use the auxiliar function
+       and not set it as 0 manually ourselves */
+    sigemptyset(&sa.sa_mask);
+
+    sa.sa_flags = 0;    // the flags define the kernel behaviours, assuring SA_RESTART is off
+
+    // sigaction sends the created information directly to the kernel
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) {
+        perror("Failed to register SIGUSR1 handler");
+        return -1;
+    }
+
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("Failed to ignore SIGPIPE");
+        return -1;
+    }
+
+    return 0;
+}
 
 void run_commands(int);
 
@@ -45,7 +97,13 @@ int main(int argc, char **argv){
         return 1;
     }
     client_id = (unsigned int) parsed_long;
-    
+
+    if (setup_signals() != 0) {
+        if (input_fd != STDIN_FILENO)
+            close(input_fd);
+        return 1;
+    }
+
     if (cloudIst_connect(req_pipe_path, resp_pipe_path, register_pipe_path, client_id)) {
         return 1;
     }
@@ -56,7 +114,12 @@ int main(int argc, char **argv){
 
     if (cloudIst_disconnect() != 0)
         ret = 1;
-    
+
+    if (sigusr1_received) {
+        fprintf(stderr, "Reservation timeout exceeded. Disconnecting from server.\n");
+        ret = 1;
+    }
+
     if (close(input_fd) == -1) {
         perror("Error closing input file");
         return 1;
@@ -66,13 +129,18 @@ int main(int argc, char **argv){
 }
 
 void run_commands(int fd) {
-    
+
     if (fd == STDIN_FILENO) {
-            printf("Enter \"H\" to check available commands!\n\n");
-            fflush(stdout);
-        }
+        printf("Enter \"H\" to check available commands!\n\n");
+        fflush(stdout);
+    }
 
     while (1) {
+
+        // if any timeout ocurrer
+        if (sigusr1_received)
+            break;
+
         if (fd == STDIN_FILENO) {
             printf("> ");
             fflush(stdout);
@@ -81,9 +149,12 @@ void run_commands(int fd) {
         ParsedCommand cmd = {0};
         parse_cmd(fd, &cmd);
 
+        if (sigusr1_received)
+            break;
+
         if (cmd.type == EOC)
             break;
-        
+
         if (cmd.type == CMD_INVALID)
             continue;
 

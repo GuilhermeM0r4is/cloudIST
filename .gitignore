@@ -4,3 +4,5 @@ mfcheck.c
 *.pdf
 .DS_Store
 *.o
+client/client.dSYM/Contents/
+cloudIst/cloudIST.dSYM/Contents/
