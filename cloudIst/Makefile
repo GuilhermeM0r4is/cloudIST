@@ -11,8 +11,8 @@ endif
 
 all: cloudIST
 
-cloudIST: main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o
-	$(CC) $(CFLAGS) -o cloudIST main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o -lm
+cloudIST: main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o reservation_timer.o
+	$(CC) $(CFLAGS) -o cloudIST main.c parser.o datacenter.o datacenter_utils.o resources.o filesystem.o server.o session.o session_buffer.o reservation_timer.o -lm
 
 filesystem.o: ../common/filesystem.c ../common/filesystem.h
 	$(CC) $(CFLAGS) -c ../common/filesystem.c -o filesystem.o

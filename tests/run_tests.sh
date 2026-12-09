@@ -121,7 +121,7 @@ start_cloudist 2 8 16 4 2 "$reg" "$tmpdir/srv3.log"
 for idx in 1 2 3; do
   cat >"$tmpdir/hold_$idx.conf" <<EOF
 D VT_H_$idx tests/fixtures/input tests/fixtures/worker_fast.sh 1 1 1
-R RES_H_$idx VT_H_$idx 1 1
+R RES_H_$idx 60 VT_H_$idx 1 1
 E 1500
 EOF
 done
@@ -182,7 +182,7 @@ rm -f "$tmpdir/k1.req" "$tmpdir/k1.resp"
 # Client 32 (max_clients=1!) must NOT hang on slot or on Server 1 RAM!
 cat >"$tmpdir/after_pend.conf" <<'EOF'
 L
-R RES_AFTER VT_HEAVY 1 1
+R RES_AFTER 60 VT_HEAVY 1 1
 A RES_AFTER
 E 2200
 L
@@ -227,7 +227,7 @@ echo "PASS: Test 4"
 echo "=== Test 5: Interactive stdin & Q disconnect ==="
 reg="$tmpdir/reg5.fifo"
 start_cloudist 1 4 8 2 2 "$reg" "$tmpdir/srv5.log"
-printf "D VT_Q tests/fixtures/input tests/fixtures/worker_fast.sh 1 1 1\nR RES_Q VT_Q 1 1\nL\nQ\n" | \
+printf "D VT_Q tests/fixtures/input tests/fixtures/worker_fast.sh 1 1 1\nR RES_Q 60 VT_Q 1 1\nL\nQ\n" | \
   run_client_timeout 10 41 "$tmpdir/q1.req" "$tmpdir/q1.resp" "$reg" >"$tmpdir/q1.out" 2>"$tmpdir/q1.err"
 grep -q "VM ID : RES_Q_1 | VM Type: VT_Q | Server ID: 1 | State: RESERVED" "$tmpdir/q1.out" || {
   echo "FAIL T5: Q interactive session failed" >&2
@@ -253,7 +253,7 @@ start_cloudist 2 8 16 4 4 "$reg" "$tmpdir/srv6.log"
 
 cat >"$tmpdir/m1.conf" <<'EOF'
 D VT_M1 tests/fixtures/input tests/fixtures/worker_fast.sh 1 1 1
-R RES_M1 VT_M1 3 1
+R RES_M1 60 VT_M1 3 1
 A RES_M1
 E 300
 L
@@ -262,7 +262,7 @@ L
 EOF
 cat >"$tmpdir/m2.conf" <<'EOF'
 D VT_M2 tests/fixtures/input tests/fixtures/worker_fast.sh 1 1 1
-R RES_M2 VT_M2 2 2
+R RES_M2 60 VT_M2 2 2
 A RES_M2
 E 300
 L

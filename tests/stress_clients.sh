@@ -73,7 +73,7 @@ for i in $(seq 1 "$NUM_CLIENTS"); do
   conf="$tmpdir/c_${i}.conf"
   cat >"$conf" <<EOF
 D VT_S_${i} tests/fixtures/input tests/fixtures/worker_fast.sh 1 1 1
-R RES_S_${i} VT_S_${i} 1 ${srv_id}
+R RES_S_${i} 60 VT_S_${i} 1 ${srv_id}
 A RES_S_${i}
 E 200
 L
