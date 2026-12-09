@@ -53,7 +53,7 @@ typedef enum {
 } ReservationState;
 
 typedef struct ReservationPair {
-    char vm_type_id[MAX_STRING_SIZE]; // VM type. e.g: "V1"       
+    char vm_type_id[MAX_STRING_SIZE]; // VM type. e.g: "V1"
     size_t amount;                    // Amount of VMs with the given type being reserved.
     size_t server_id;                 // Server where each VM will be running on.
 
@@ -61,14 +61,15 @@ typedef struct ReservationPair {
 } ReservationItem;
 
 typedef struct Reservation {
-    char id[MAX_STRING_SIZE];                    // id of reservation.
+    char id[MAX_STRING_SIZE];                       // id of reservation.
+    unsigned int timeout;                           // timeout value for signals
 
-    ReservationItem items[MAX_RESERVATIONS_ITEMS];  // List of reservations items 
+    ReservationItem items[MAX_RESERVATIONS_ITEMS];  // List of reservations items
     size_t items_count;
 
     VM *vms[MAX_RESERVATION_VMS];                   // List of VMs in this reservation.
     size_t num_vms;                                 // Number of VMs in this reservation.
-    size_t running_vms;                           
+    size_t running_vms;
     ReservationState state;                         // State of the reservation.
 } Reservation;
 

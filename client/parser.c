@@ -342,86 +342,93 @@ Command get_next_command(int fd){
 }
 
 int parse_define(int fd, VMType *vm){
-  char delimiter;
-  VMType tmp;
+    char delimiter;
+    VMType tmp;
 
-  // Parse VM id.
-  if(read_string(fd, tmp.id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
-    cleanup(fd, delimiter);
-    printf("1\n");
-    return 1;
-  }
+    // Parse VM id.
+    if(read_string(fd, tmp.id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
+        cleanup(fd, delimiter);
+        printf("1\n");
+        return 1;
+    }
 
-  // Parse input folder.
-  if(read_string(fd, tmp.input_folder, MAX_PATH_SIZE, &delimiter) != 0 || delimiter != ' '){
-    cleanup(fd, delimiter);
-    printf("2\n");
-    return 1;
-  }
+    // Parse input folder.
+    if(read_string(fd, tmp.input_folder, MAX_PATH_SIZE, &delimiter) != 0 || delimiter != ' '){
+        cleanup(fd, delimiter);
+        printf("2\n");
+        return 1;
+    }
 
-  // Parse executable file.
-  if(read_string(fd, tmp.exec_path, MAX_PATH_SIZE, &delimiter) != 0 || delimiter != ' '){
-    cleanup(fd, delimiter);
-    printf("3\n");
-    return 1;
-  }
+    // Parse executable file.
+    if(read_string(fd, tmp.exec_path, MAX_PATH_SIZE, &delimiter) != 0 || delimiter != ' '){
+        cleanup(fd, delimiter);
+        printf("3\n");
+        return 1;
+    }
 
-  // Parse VM resourcws.
-  if(parse_resources(fd, &tmp.required, &delimiter) != 0 || (delimiter != '\n' && delimiter != '\0')) {
-    cleanup(fd, delimiter);
-    printf("4\n");
-    printf("%c vm_type id: %s; input_folder: %s; exec_path: %s; ram=%zu disk=%zu cpu=%f", 
-        delimiter, tmp.id, tmp.input_folder, tmp.exec_path, tmp.required.ram, tmp.required.disk, tmp.required.cpu);
-    return 1;
-  }
+    // Parse VM resourcws.
+    if(parse_resources(fd, &tmp.required, &delimiter) != 0 || (delimiter != '\n' && delimiter != '\0')) {
+        cleanup(fd, delimiter);
+        printf("4\n");
+        printf("%c vm_type id: %s; input_folder: %s; exec_path: %s; ram=%zu disk=%zu cpu=%f",
+            delimiter, tmp.id, tmp.input_folder, tmp.exec_path, tmp.required.ram, tmp.required.disk, tmp.required.cpu);
+        return 1;
+    }
 
-  *vm = tmp;
-  return 0;
+    *vm = tmp;
+    return 0;
 }
 
 size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
-  char delimiter;
-  Reservation tmp = {0};
+    char delimiter;
+    Reservation tmp = {0};
+    size_t raw_timeout = 0;
 
-  // Parse reservation id
-  if(read_string(fd, tmp.id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
-    cleanup(fd, delimiter);
-    return 0;
-  }
-
-  // Parse VM type and Number of VMs being reserved pairs.
-  tmp.items_count = 0;
-  while(tmp.items_count < max_pairs){
-    if(read_string(fd, tmp.items[tmp.items_count].vm_type_id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
-      cleanup(fd, delimiter);
-      return 0;
+    // Parse reservation id
+    if(read_string(fd, tmp.id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
+        cleanup(fd, delimiter);
+        return 0;
     }
 
-    if(read_size_t(fd, &tmp.items[tmp.items_count].amount, &delimiter) != 0){
-      cleanup(fd, delimiter);
-      return 0;
+    if (read_size_t(fd, &raw_timeout, &delimiter) != 0 || delimiter != ' ' || raw_timeout > UINT_MAX) {
+        cleanup(fd, delimiter);
+        return 0;
+    }
+    tmp.timeout = (unsigned int)raw_timeout;
+
+    // Parse VM type and Number of VMs being reserved pairs.
+    tmp.items_count = 0;
+    while(tmp.items_count < max_pairs){
+        if(read_string(fd, tmp.items[tmp.items_count].vm_type_id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
+            cleanup(fd, delimiter);
+            return 0;
+        }
+
+        if(read_size_t(fd, &tmp.items[tmp.items_count].amount, &delimiter) != 0){
+            cleanup(fd, delimiter);
+            return 0;
+        }
+
+        if(read_size_t(fd, &tmp.items[tmp.items_count].server_id, &delimiter) != 0){
+            cleanup(fd, delimiter);
+            return 0;
+        }
+
+        tmp.items_count++;
+
+        // Check if pairs ended.
+        if(delimiter == '\n' || delimiter == '\0'){
+            break;
+        }
     }
 
-    if(read_size_t(fd, &tmp.items[tmp.items_count].server_id, &delimiter) != 0){
-      cleanup(fd, delimiter);
-      return 0;
+    if (tmp.items_count == max_pairs && delimiter != '\n' && delimiter != '\0') {
+        cleanup(fd, delimiter);
+        return 0;
     }
 
-    tmp.items_count++;
-
-    // Check if pairs ended.
-    if(delimiter == '\n' || delimiter == '\0'){
-      break;
-    }
-  }
-
-  if (tmp.items_count == max_pairs && delimiter != '\n' && delimiter != '\0') {
-    cleanup(fd, delimiter);
-    return 0;
-  }
-
-  *reservation = tmp;
-  return reservation->items_count;
+    *reservation = tmp;
+    return reservation->items_count;
 }
 
 int parse_execute(int fd, char *id){
@@ -496,7 +503,7 @@ void parse_cmd(int fd, ParsedCommand* cmd) {
         "    Define a VM type and its required resources.\n"
         "\n"
         " > R <ID_RESERVA> [<TIPO_VM> <QTD> <ID_SERVIDOR>]+\n"
-        "    Reserve one or more VMs on the specified servers.\n"    
+        "    Reserve one or more VMs on the specified servers.\n"
         "\n"
         " > A <ID_RESERVA>\n"
         "    Start all VMs belonging to a reservation.\n"
@@ -515,7 +522,7 @@ void parse_cmd(int fd, ParsedCommand* cmd) {
     );
     fflush(stdout);
     break;
-			
+
 		case CMD_EMPTY:
 			break;
 

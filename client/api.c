@@ -90,12 +90,14 @@ static int send_connect_request(char const *server_pipe_path, unsigned int clien
     char req_buf[CONNECT_REQ_SIZE] = {0};
     size_t offset = 0;
     char op = (char)CONNECT;
+    pid_t client_pid = getpid();
 
     // gathers all fields into the req_buffer, advancing the offset as we fill it
     pack_field(req_buf, &offset, &op, sizeof(char), sizeof(char));
     pack_field(req_buf, &offset, req_fifo_path, strlen(req_fifo_path), MAX_PIPE_PATH_LENGTH);
     pack_field(req_buf, &offset, resp_fifo_path, strlen(resp_fifo_path), MAX_PIPE_PATH_LENGTH);
     pack_field(req_buf, &offset, &client_id, sizeof(unsigned int), sizeof(unsigned int));
+    pack_field(req_buf, &offset, &client_pid, sizeof(pid_t), sizeof(pid_t));
 
     // takes the buffer with all the information and tries to write all with less syscalls as possible
     int status = (write_all(server_fd, req_buf, sizeof(req_buf)) == 1) ? 0 : 1;
@@ -237,6 +239,7 @@ int cloudIst_reserve(Reservation reservation) {
 
     pack_field(req_buf, &offset, &op, sizeof(char), sizeof(char));
     pack_field(req_buf, &offset, reservation.id, strlen(reservation.id), MAX_STRING_SIZE);
+    pack_field(req_buf, &offset, &reservation.timeout, sizeof(unsigned int), sizeof(unsigned int));
     pack_field(req_buf, &offset, &reservation.items_count, sizeof(size_t), sizeof(size_t));
 
     // for each item, we have to add into the buffer the vm type, amounts and server id
