@@ -50,12 +50,15 @@ char *convert_vm_state_to_string(VMState state) {
 }
 
 void print_vm(char * vm_id, char * vm_type_id, int client_id, size_t server_id, char vm_state) {
-    printf("VM ID : %s | VM Type: %s | Client ID: %d | Server ID: %zu | State: %s\n",
+
+    // in protocol but not in display examples, so we have to set is as void
+    (void) client_id;
+    printf("VM ID : %s | VM Type: %s | Server ID: %zu | State: %s\n",
                 vm_id,
                 vm_type_id,
-                client_id,
                 server_id,
                 convert_vm_state_to_string((VMState) vm_state));
+}
 }
 
 /**
@@ -380,7 +383,7 @@ int send_command(ParsedCommand *cmd) {
                 fprintf(stderr, "Failed to list VMs.\n");
             }
             else {
-                printf("show list");    // <- do we have to delete this?
+                printf("show list\n");    // <- do we have to delete this?
             }
             break;
 
