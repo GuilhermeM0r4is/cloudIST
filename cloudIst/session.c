@@ -158,7 +158,9 @@ static int handle_run(Session *s) {
   return send_result(s, to_result(datacenter_execute(s->dc, id)));
 }
  
-// List all VMs in the data center, in execution or not
+// List all VMs in the data center, in execution or not.
+// Builds the whole answer in memory while holding the data center lock and 
+// only sends it after releasing it, so a slow client can never block the serve.
 static int handle_list(Session *s) {
   DataCenter *dc = s->dc;
  
@@ -232,13 +234,14 @@ void session_run(DataCenter *dc, const SessionRequest *req) {
     return;
   }
  
+  // Session established, now the client can send requests
   if (send_connect_response(&s) == 0) {
     int rc = 0;
- 
+
     while (rc == 0) {
       char op;
  
-      // EOF/error: the client disappeared (ex.: kill -9). Treated as a disconnect
+      // EOF/error: the client disappeared, treated as a disconnect
       if (read_all(s.req_fd, &op, sizeof(op)) != 1)
         break;
  

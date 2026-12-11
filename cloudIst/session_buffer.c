@@ -2,6 +2,7 @@
  
 #include <stdlib.h>
  
+// Buffer initialization
 int sb_init(SessionBuffer *b, size_t capacity) {
   if (capacity == 0)
     return 1;
@@ -33,6 +34,7 @@ int sb_init(SessionBuffer *b, size_t capacity) {
   return 0;
 }
  
+// Buffer destruction
 void sb_destroy(SessionBuffer *b) {
   pthread_cond_destroy(&b->can_get);
   pthread_cond_destroy(&b->can_put);
@@ -40,6 +42,7 @@ void sb_destroy(SessionBuffer *b) {
   free(b->slots);
 }
  
+// Inserts a request into the buffer. Blocks if the buffer is full.
 int sb_put(SessionBuffer *b, const SessionRequest *req) {
   pthread_mutex_lock(&b->lock);
  

@@ -92,7 +92,6 @@ static void host_loop(int register_fd, SessionBuffer *buf) {
       continue;
     
     // Blocks here if the buffer is full, waiting for a worker to finish and free a slot
-    // TODO: (Step 1.1: substitute for session_run(dc, &req) to allow only one client at a time on the host itself.)
     if (sb_put(buf, &req) != 0)
       break;                    // buffer closed, server is shutting down
   }

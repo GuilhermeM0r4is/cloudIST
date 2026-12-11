@@ -17,7 +17,7 @@ typedef struct {
 } SessionRequest;
  
 /**
- * Buffer circular produtor-consumidor.
+ * Buffer producer-consumer cycle.
  *
  * - capacity == max_clients.
  * - 'count'  = requests waiting for a worker.
@@ -40,7 +40,11 @@ typedef struct {
   pthread_cond_t can_get;         // requests waiting for a worker
 } SessionBuffer;
  
-/** @return 0 on success, 1 on error. */
+/** 
+ * Initializes the buffer with the given capacity.
+ * 
+ * @return 0 on success, 1 on error. 
+ */
 int sb_init(SessionBuffer *b, size_t capacity);
  
 /** Only call after all tasks have finished. */
@@ -67,7 +71,9 @@ int sb_get(SessionBuffer *b, SessionRequest *out);
  */
 void sb_session_done(SessionBuffer *b);
  
-/** Wakes up all blocked tasks; put/get will start returning 1. */
+/** 
+ * Wakes up all blocked tasks; put/get will start returning 1, meaning closed. 
+ */
 void sb_close(SessionBuffer *b);
  
 #endif // SESSION_BUFFER__H
