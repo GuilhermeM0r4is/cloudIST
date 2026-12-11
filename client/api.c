@@ -59,7 +59,6 @@ void print_vm(char * vm_id, char * vm_type_id, int client_id, size_t server_id, 
                 server_id,
                 convert_vm_state_to_string((VMState) vm_state));
 }
-}
 
 /**
  * Closes active session file descriptors and removes both client FIFOs.
