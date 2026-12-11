@@ -109,14 +109,16 @@ static int send_connect_request(char const *server_pipe_path, unsigned int clien
 int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
                     char const* server_pipe_path, unsigned int client_id) {
 
-    if (strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH ||strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH) {
+    if (!req_pipe_path || !resp_pipe_path || !server_pipe_path) {
+        return 1;
+    }
+
+    if (strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH ||
+        strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH) {
         fprintf(stderr, "FIFO path too long.\n");
         return 1;
     }
 
-    if (!req_pipe_path || !resp_pipe_path || !server_pipe_path) {
-        return 1;
-    }
     // takes the path into the static global variable
     snprintf(req_fifo_path, MAX_PIPE_PATH_LENGTH, "%s", req_pipe_path);
     snprintf(resp_fifo_path, MAX_PIPE_PATH_LENGTH, "%s", resp_pipe_path);
@@ -377,9 +379,9 @@ int send_command(ParsedCommand *cmd) {
             if (cloudIst_list_vms()) {
                 fprintf(stderr, "Failed to list VMs.\n");
             }
-            //else {
-            //    printf("show list");    // <- do we have to delete this?
-            //}
+            else {
+                printf("show list");    // <- do we have to delete this?
+            }
             break;
 
         case CMD_WAIT:
