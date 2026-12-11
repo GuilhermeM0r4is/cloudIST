@@ -92,6 +92,61 @@ To implement the given instructions, we took this decisions:
   -signal-safe para quando existir algum timeout durante uma reserva;
 - uso de uma struct sigaction sa, que vai comunicar com o kernel para ele saber como reagir aos sinais;
 
+## CloudIst
+CloudIST is launched with: <servers> <ram> <disk> <cpus> <num_cores> <max_clients> <register_fifo>
+
+How a client is served:
+1. The host thread reads connect requests from the registration FIFO and puts them in a producer-consumer buffer. 
+  It blocks when there are already max_clients active sessions.
+2. A pool of max_clients worker threads, created at start-up, takes requests from the buffer. Each worker server
+  one client session from connect to disconnect.
+3. When a reservation is run, a timer thread enforces its maximum duration.
+
+# server.c & server.h
+- server_serve(): ignores SIGPIPE (writing to a dead client must not kill the server), removes a stale 
+  registration FIFO, creates it with mkfifo(), starts the max_clients workers and runs the host loop;
+- open_register_fifo(): opens the registration FIFO for reading;
+- read_connect_request(): reads one connect message (OP_CODE | req_pipe[40] | resp_pipe[40] | client_id | client_pid) 
+  into a SessionRequest.
+- host_loop(): reads requests ->read_connect_request() and inserts them in the buffer -> sb_put() (blocking when it is full);
+- worker_thread(): loops sb_get() -> session_run() -> sb_session_done().
+
+# session_buffer.c & session_buffer.h
+SessionRequest: what travels in the buffer (pipe names, client id and client pid);
+
+SessionBuffer: circular buffer protected by a mutex (lock) and two condition variables (can_put / can_get). 
+  can_put means that there are free slots for requests, can_get means that it can extract a request
+
+- sb_put() / sb_get(): insert / extract a request, waiting on the condition variables with a while loop;
+- sb_session_done(): called by the worker when its session ends, frees a slot and wakes up the host;
+- sb_close(): wakes up every blocked thread so they can stop;
+- sb_init() / sb_destroy(): setup and cleanup.
+
+# session.c & session.h
+- session_run(): opens the client FIFOs (request first, then response, the mirror of the 
+  client's order,  opened with O_CLOEXEC so the VMs do not inherit them), registers
+  the session, answers the connect and then serves requests till client disappeas or disconnects.
+- handle_define() / handle_reserve() / handle_run() / handle_list(): read the fields of each request, 
+  then send the result to datacenter.
+- handle_list(): builds the whole answer in memory while holding the data center lock and 
+  only sends it after releasing it, so a slow client can never block the server;
+- send_connect_response(), send_result(), to_result(): helpers to build and send the responses;
+
+At the end of session: a reservation that is not running is cancelled (reservation_cancel_pending), 
+  VMs already running are not interrupted and the VM types defined by the client are kept.
+
+# reservation_timer.c & reservation_timer.h
+- reservation_timer_start(): called when a reservation is run. Gives the run a unique run_id and starts 
+  a detached thread that counts the reservations timeout;
+- timer_thread(): waits until the timeout or until the reservation ends by itself ->wait_for_run_end(). 
+  If it expires, it sends SIGTERM to the running VMs ->reservation_signal_vms(), waits, then sends
+  SIGKILL to the ones who are still alive and then sends SIGUSR1 to the client;
+- wait_for_run_end(): waits on a condition variable (pthread_cond_timedwait) that is broadcast
+  every time a reservation is removed. The reservation is looked up again after each wake-up.
+- reservation_signal_vms(): sends a signal to every VM of the reservation that is still running;
+- notify_client(): only sends SIGUSR1 if the owner still has an active session, so a pid that 
+  may have been reused by another process is never signalled.
+
 ## Common
 
 # ipc.utils.c & ipc.utils.h:
