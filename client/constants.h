@@ -29,4 +29,4 @@
 #define RESERVE_HDR_SIZE  (sizeof(char) + MAX_STRING_SIZE + sizeof(unsigned int) + sizeof(size_t))
 
 // size of the buffer which allows the allocation for all vms given by the server
-#define LIST_ITEM_SIZE    (MAX_VM_ID_STRING + MAX_STRING_SIZE + sizeof(size_t) + sizeof(char))
+#define LIST_ITEM_SIZE (MAX_VM_ID_STRING + MAX_STRING_SIZE + sizeof(int) + sizeof(size_t) + sizeof(char))

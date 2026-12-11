@@ -49,10 +49,11 @@ char *convert_vm_state_to_string(VMState state) {
     }
 }
 
-void print_vm(char * vm_id, char * vm_type_id, size_t server_id, char vm_state) {
-    printf("VM ID : %s | VM Type: %s | Server ID: %zu | State: %s\n",
+void print_vm(char * vm_id, char * vm_type_id, int client_id, size_t server_id, char vm_state) {
+    printf("VM ID : %s | VM Type: %s | Client ID: %d | Server ID: %zu | State: %s\n",
                 vm_id,
                 vm_type_id,
+                client_id,
                 server_id,
                 convert_vm_state_to_string((VMState) vm_state));
 }
@@ -107,6 +108,11 @@ static int send_connect_request(char const *server_pipe_path, unsigned int clien
 
 int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path,
                     char const* server_pipe_path, unsigned int client_id) {
+
+    if (strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH ||strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH) {
+        fprintf(stderr, "FIFO path too long.\n");
+        return 1;
+    }
 
     if (!req_pipe_path || !resp_pipe_path || !server_pipe_path) {
         return 1;
@@ -287,6 +293,7 @@ static void print_vm_list(const char *list_buf, size_t num_vms) {
         // defines all variables to use for the memcopy of each vm
         char vm_id[MAX_VM_ID_STRING] = {0};
         char vm_type_id[MAX_STRING_SIZE] = {0};
+        int client_id = 0;
         size_t server_id = 0;
         char vm_state = 0;
 
@@ -294,12 +301,14 @@ static void print_vm_list(const char *list_buf, size_t num_vms) {
         offset += MAX_VM_ID_STRING;
         memcpy(vm_type_id, list_buf + offset, MAX_STRING_SIZE);
         offset += MAX_STRING_SIZE;
+        memcpy(&client_id, list_buf + offset, sizeof(int));
+        offset += sizeof(int);
         memcpy(&server_id, list_buf + offset, sizeof(size_t));
         offset += sizeof(size_t);
         memcpy(&vm_state, list_buf + offset, sizeof(char));
         offset += sizeof(char);
 
-        print_vm(vm_id, vm_type_id, server_id, vm_state);
+        print_vm(vm_id, vm_type_id, client_id, server_id, vm_state);
     }
 }
 
