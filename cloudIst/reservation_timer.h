@@ -10,8 +10,8 @@
 #endif
 
 /**
- * Starts the timer that enforces a reservation's maximum run time
- * (Exercise 2). Must be called with dc->lock held, right after the
+ * Starts the timer that enforces a reservation's maximum run time.
+ * Must be called with dc->lock held, right after the
  * reservation's VMs were launched.
  *
  * A detached thread is created. If the reservation is still running
